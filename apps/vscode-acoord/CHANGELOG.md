@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0]
+
 ### Added
+
+- A compact tool rail and a resizable inspector with Atoms, Structure, Style, and View sections. In narrow editors the inspector opens as a drawer.
+- A timeline for multi-frame files with playback controls and an interactive energy plot when energies are available.
+- Compare Structures and ABACUS Preflight commands.
+- High-resolution PNG export with adjustable size and optional transparency.
 
 - **ABACUS empty (`X_empty`) species**: STRU parsing and serialization now handle basis-only atoms such as `H_empty`, `O_empty`, and numbered variants like `H_empty_2`. Empty atoms keep their file label, inherit the parent element's mass and pseudopotential row, render as translucent wireframe shells, and never receive moving flags.
 - **BSSE (counterpoise) generator**: `ACoord: Generate BSSE (Counterpoise) Set` writes `STRU_0..N` and `INPUT_0..N` (each with an explicit `ntype`), `run_bsse.sh`, `bsse_index.json`, a Gamma-only `KPT`, and a README describing the formula. Fragments can be molecules (bonded components), elements, or single atoms.
@@ -20,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ABACUS INPUT reader/writer**: Order-preserving `INPUT` parser/serializer used by the wizards.
 
 ### Changed
+
+- Improved atom picking, selection updates, and camera framing when the editor changes size.
+- Improved trajectory loading, undo handling, and recovery of unsaved edits.
 
 - **Ghost display labels**: ABACUS empty atoms keep their `X_empty` label instead of the Gaussian-style `Bq` label.
 - **Ghost move flags**: Empty centres are excluded from movement constraints and are written as `0 0 0`.

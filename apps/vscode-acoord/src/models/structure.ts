@@ -181,7 +181,6 @@ export class Structure {
    * Uses spatial hashing for O(n) performance instead of O(n²)
    */
   private static readonly BOND_TOLERANCE = 1.1; // 10% tolerance for covalent radii comparison
-  private static readonly MAX_COVALENT_RADIUS = 2.5; // Maximum covalent radius in Angstroms
 
   private buildSpatialHash(cellSize: number): Map<string, Atom[]> {
     const grid = new Map<string, Atom[]>();
@@ -204,11 +203,12 @@ export class Structure {
     atom: Atom,
     grid: Map<string, Atom[]>,
     cellSize: number,
-    maxDistance: number
+    maxDistance: number,
+    x = atom.x, y = atom.y, z = atom.z
   ): Generator<Atom> {
-    const cx = Math.floor(atom.x / cellSize);
-    const cy = Math.floor(atom.y / cellSize);
-    const cz = Math.floor(atom.z / cellSize);
+    const cx = Math.floor(x / cellSize);
+    const cy = Math.floor(y / cellSize);
+    const cz = Math.floor(z / cellSize);
     const range = Math.ceil(maxDistance / cellSize);
 
     for (let dx = -range; dx <= range; dx++) {
@@ -267,7 +267,7 @@ export class Structure {
     }
 
     if (this.isCrystal && this.unitCell) {
-      this.calculatePeriodicBonds(scheme, atomData, seen);
+      this.calculatePeriodicBonds(scheme, atomData);
     } else {
       this.calculateNonPeriodicBonds(scheme, atomData, seen);
     }
@@ -285,7 +285,7 @@ export class Structure {
       if (!data) {continue;}
       maxBondLength = Math.max(maxBondLength, data.radius * 2 * tolerance);
     }
-    maxBondLength = Math.max(maxBondLength, Structure.MAX_COVALENT_RADIUS * 2);
+    if (!maxBondLength) { return; }
 
     const cellSize = maxBondLength;
     const grid = this.buildSpatialHash(cellSize);
@@ -331,70 +331,56 @@ export class Structure {
   private calculatePeriodicBonds(
     scheme: import('../config/bondSchemes.js').BondScheme,
     atomData: Map<string, { symbol: string; radius: number; atomicNumber: number }>,
-    seen: Set<string>
   ): void {
-    if (!this.unitCell) {return;}
-
+    if (!this.unitCell) { return; }
+    const { excludedAtomicNumbers } = scheme;
     const tolerance = Structure.BOND_TOLERANCE;
-    const vectors = this.unitCell.getLatticeVectors();
-
-    const offsets: Array<[number, number, number]> = [];
-    for (let ox = -1; ox <= 1; ox++) {
-      for (let oy = -1; oy <= 1; oy++) {
-        for (let oz = -1; oz <= 1; oz++) {
-          offsets.push([ox, oy, oz]);
+    let cutoff = 0;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (const atom of this.atoms) {
+      const data = atomData.get(atom.id);
+      if (!data || excludedAtomicNumbers.has(data.atomicNumber)) { continue; }
+      cutoff = Math.max(cutoff, 2 * data.radius * tolerance);
+      minX = Math.min(minX, atom.x); maxX = Math.max(maxX, atom.x);
+      minY = Math.min(minY, atom.y); maxY = Math.max(maxY, atom.y);
+      minZ = Math.min(minZ, atom.z); maxZ = Math.max(maxZ, atom.z);
+    }
+    if (!cutoff) { return; }
+    const grid = this.buildSpatialHash(cutoff);
+    const offsets: { image: [number, number, number]; shift: number[] }[] = [];
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (let k = -1; k <= 1; k++) {
+          offsets.push({ image: [i, j, k], shift: this.unitCell.fractionalToCartesian(i, j, k) });
         }
       }
     }
-
-    for (const atom1 of this.atoms) {
-      const data1 = atomData.get(atom1.id);
-      if (!data1) {continue;}
-      if (scheme.excludedAtomicNumbers.has(data1.atomicNumber)) {
-        continue;
+    // Query translated centers in the original grid. Keep the closest image
+    // for each pair, including cells smaller than the bond cutoff.
+    const best = new Map<Atom, { distance: number; image: [number, number, number] }>();
+    for (const atom of this.atoms) {
+      const a = atomData.get(atom.id);
+      if (!a || excludedAtomicNumbers.has(a.atomicNumber)) { continue; }
+      best.clear();
+      for (const { image, shift } of offsets) {
+        const x = atom.x - shift[0], y = atom.y - shift[1], z = atom.z - shift[2];
+        if (x < minX - cutoff || x > maxX + cutoff || y < minY - cutoff ||
+            y > maxY + cutoff || z < minZ - cutoff || z > maxZ + cutoff) { continue; }
+        for (const other of this.getNeighboringAtoms(atom, grid, cutoff, cutoff, x, y, z)) {
+          if (atom.id >= other.id) { continue; }
+          const b = atomData.get(other.id);
+          if (!b || excludedAtomicNumbers.has(b.atomicNumber)) { continue; }
+          const distance = (other.x - x) ** 2 + (other.y - y) ** 2 + (other.z - z) ** 2;
+          if (distance < ((a.radius + b.radius) * tolerance) ** 2 &&
+              distance < (best.get(other)?.distance ?? Infinity)) {
+            best.set(other, { distance, image });
+          }
+        }
       }
-      const radius1 = data1.radius;
-
-      for (const atom2 of this.atoms) {
-        if (atom1.id >= atom2.id) {
-          continue;
-        }
-
-        const data2 = atomData.get(atom2.id);
-        if (!data2) {continue;}
-        if (scheme.excludedAtomicNumbers.has(data2.atomicNumber)) {
-          continue;
-        }
-        const radius2 = data2.radius;
-        const bondLength = (radius1 + radius2) * tolerance;
-
-        let minDistSq = Infinity;
-        let bestImage: [number, number, number] = [0, 0, 0];
-        
-        for (const [ox, oy, oz] of offsets) {
-          const offsetX = ox * vectors[0][0] + oy * vectors[1][0] + oz * vectors[2][0];
-          const offsetY = ox * vectors[0][1] + oy * vectors[1][1] + oz * vectors[2][1];
-          const offsetZ = ox * vectors[0][2] + oy * vectors[1][2] + oz * vectors[2][2];
-
-          const dx = (atom2.x + offsetX) - atom1.x;
-          const dy = (atom2.y + offsetY) - atom1.y;
-          const dz = (atom2.z + offsetZ) - atom1.z;
-          const distanceSq = dx * dx + dy * dy + dz * dz;
-
-          if (distanceSq < minDistSq) {
-            minDistSq = distanceSq;
-            bestImage = [ox, oy, oz];
-          }
-        }
-
-        if (minDistSq < bondLength * bondLength) {
-          const key = Structure.bondKey(atom1.id, atom2.id);
-          if (!seen.has(key)) {
-            this.addBondEntry(atom1.id, atom2.id);
-            this.periodicBondImages.set(key, bestImage);
-            seen.add(key);
-          }
-        }
+      for (const [other, { image }] of best) {
+        this.addBondEntry(atom.id, other.id);
+        this.periodicBondImages.set(Structure.bondKey(atom.id, other.id), [...image]);
       }
     }
   }

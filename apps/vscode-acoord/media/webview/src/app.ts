@@ -1,3 +1,4 @@
+import { setupWorkspace } from './ui/workspace.js';
 import { provideVSCodeDesignSystem, vsCodeButton, vsCodeDropdown, vsCodeOption, vsCodeTextField, vsCodeCheckbox, vsCodePanels, vsCodePanelTab, vsCodePanelView } from '@vscode/webview-ui-toolkit';
 import { structureStore, selectionStore, displayStore, adsorptionStore, interactionStore, applyDisplaySettings, type BoxSelectionMode } from './state';
 import { renderer, initRenderer } from './renderer';
@@ -42,7 +43,6 @@ import {
   setupInlineSliderValueEditing,
   updateCounts,
   getImageFileName,
-  setupTabs,
   setupCollapsiblePanels,
   togglePanel,
 } from './ui/common';
@@ -153,8 +153,8 @@ const toolCallbacks = {
 };
 
 function setupUI(): void {
-  setupTabs();
   setupCollapsiblePanels();
+  setupWorkspace();
 
   const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 
@@ -171,12 +171,17 @@ function setupUI(): void {
   const btnExportImage = document.getElementById('btn-export-image') as HTMLElement | null;
 
   if (toolbarAddAtom) {
+    const showElement = (): void => {
+      const label = document.getElementById('brush-element');
+      if (label) { label.textContent = interactionStore.addingAtomElement ?? 'C'; }
+    };
     toolbarAddAtom.addEventListener('change', () => {
       const element = toolbarAddAtom.value;
       if (element === 'more') {
         showElementPickerDialog((selectedElement) => {
           if (selectedElement) {
             interactionStore.addingAtomElement = selectedElement;
+            showElement();
             if (interactionStore.currentTool !== 'add') {
               (document.getElementById('toolbar-atom-brush') as HTMLElement | null)?.click();
             }
@@ -187,6 +192,7 @@ function setupUI(): void {
         toolbarAddAtom.value = '';
       } else if (element) {
         interactionStore.addingAtomElement = element;
+        showElement();
         if (interactionStore.currentTool !== 'add') {
           (document.getElementById('toolbar-atom-brush') as HTMLElement | null)?.click();
         }
@@ -220,26 +226,26 @@ function setupUI(): void {
   if (btnSave) { btnSave.addEventListener('click', () => vscode.postMessage({ command: 'saveStructure' })); }
   if (btnSaveAs) { btnSaveAs.addEventListener('click', () => vscode.postMessage({ command: 'saveStructureAs' })); }
 
-  if (btnExportImage) {
+  const dialog = document.querySelector<HTMLDialogElement>('#png-options');
+  if (btnExportImage && dialog) {
     btnExportImage.addEventListener('click', () => {
-      if (!renderer.exportHighResolutionImage) {
-        setError('HD image export is unavailable.');
-        return;
+      dialog.returnValue = '';
+      dialog.showModal();
+    });
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue !== 'export') { return; }
+      const size = Number(document.querySelector<HTMLSelectElement>('#png-size')?.value);
+      const transparent = document.querySelector<HTMLInputElement>('#png-alpha')?.checked;
+      try {
+        const result = renderer.exportHighResolutionImage({
+          ...(size > 4 ? { longEdge: size } : { scale: size }), transparent,
+        });
+        if (!result?.dataUrl.startsWith('data:image/png')) { throw new Error('Try a smaller resolution.'); }
+        vscode.postMessage({ command: 'saveRenderedImage', ...result, suggestedName: getImageFileName() });
+        setStatus(`PNG generated: ${result.width}×${result.height}`);
+      } catch (error) {
+        setError(`PNG export failed: ${String(error)}`);
       }
-      const result = renderer.exportHighResolutionImage({ scale: 4 });
-      if (!result?.dataUrl) {
-        setError('Failed to export HD image.');
-        return;
-      }
-      vscode.postMessage({
-        command: 'saveRenderedImage',
-        dataUrl: result.dataUrl,
-        suggestedName: getImageFileName(),
-        width: result.width,
-        height: result.height,
-      });
-      setError('');
-      setStatus(`HD image generated: ${result.width}x${result.height}`);
     });
   }
 
@@ -357,7 +363,7 @@ function setupInteraction(): void {
       updateMeasurementDisplay();
     },
 
-    onEndDrag: () => vscode.postMessage({ command: 'endDrag' }),
+    onEndDrag: (cancelled = false) => vscode.postMessage({ command: 'endDrag', cancelled }),
 
     onSetAtomsPositions: (positions) => {
       vscode.postMessage({ command: 'setAtomsPositions', atomPositions: positions });
@@ -418,19 +424,7 @@ function setupInteraction(): void {
     onRedo: () => vscode.postMessage({ command: 'redo' }),
     onSave: () => vscode.postMessage({ command: 'saveStructure' }),
     onSaveAs: () => vscode.postMessage({ command: 'saveStructureAs' }),
-    onExportImage: () => {
-      if (!renderer.exportHighResolutionImage) { return; }
-      const result = renderer.exportHighResolutionImage({ scale: 4 });
-      if (result?.dataUrl) {
-        vscode.postMessage({
-          command: 'saveRenderedImage',
-          dataUrl: result.dataUrl,
-          suggestedName: getImageFileName(),
-          width: result.width,
-          height: result.height,
-        });
-      }
-    },
+    onExportImage: () => document.getElementById('btn-export-image')?.click(),
 
     onSetAtomColor: (atomIds: string[], color: string) => {
       vscode.postMessage({ command: 'setAtomColor', atomIds, color });
@@ -516,6 +510,7 @@ function updateColorSchemeSelector(): void {
 // Message handlers
 function handleRenderMessage(message: RenderMessage): void {
   appTrajectory.clearPending();
+  if (message.energySeries) { appTrajectory.setEnergies(message.energySeries); }
   structureStore.currentStructure = message.data;
 
   selectionStore.selectedAtomIds = message.data.selectedAtomIds;
@@ -549,6 +544,8 @@ function handleRenderMessage(message: RenderMessage): void {
     adsorptionStore.adsorptionAdsorbateIds = selectionStore.selectedAtomIds.slice();
   }
 
+  // Selection callbacks during rendering need the incoming frame's index.
+  rebuildAtomIndex();
   renderer.renderStructure(
     message.data,
     {
@@ -558,8 +555,6 @@ function handleRenderMessage(message: RenderMessage): void {
     },
     { fitCamera: interactionStore.shouldFitCamera }
   );
-  // Rebuild O(1) atom lookup index after every structure render.
-  rebuildAtomIndex();
   interactionStore.shouldFitCamera = false;
   updateStatusBar();
 
@@ -589,12 +584,11 @@ function handleRenderMessage(message: RenderMessage): void {
   );
 
   // Update selection UI
-  const atoms = message.data?.atoms || [];
   const selectedId =
     message.data?.selectedAtomId ||
     selectionStore.selectedAtomIds.at(-1) ||
     null;
-  const selected = atoms.find((atom) => atom.id === selectedId) || null;
+  const selected = selectedId ? getAtomById(selectedId) : null;
 
   structureStore.currentSelectedAtom = selected;
   updateSelectedInputs(selected);
@@ -608,7 +602,54 @@ window.addEventListener('message', (event: MessageEvent<ExtensionToWebviewMessag
   const message = event.data;
 
   switch (message.command) {
+    case 'selectionChanged': {
+      const data = structureStore.currentStructure;
+      if (!data) { break; }
+      const ids = new Set(message.selectedAtomIds);
+      const keys = new Set(message.selectedBondKeys);
+      // Multi-selection may also change bond radii or emissive materials.
+      let rebuild = data.selectedAtomIds.length > 1 || ids.size > 1 ||
+        data.selectedBondKeys.length > 0 || keys.size > 0;
+      const affected = new Set([...data.selectedAtomIds, ...ids]);
+      data.selectedAtomIds = message.selectedAtomIds;
+      data.selectedAtomId = message.selectedAtomIds.at(-1);
+      data.selectedBondKeys = message.selectedBondKeys;
+      data.selectedBondKey = message.selectedBondKeys.at(-1);
+      for (const list of [data.atoms, data.renderAtoms]) {
+        for (const atom of list) { atom.selected = ids.has(atom.id); }
+      }
+      if (!rebuild) {
+        for (const id of affected) {
+          const atom = getAtomById(id);
+          if (!atom || !renderer.updateAtomSelection(id, atom.color, ids.has(id))) {
+            rebuild = true;
+            break;
+          }
+        }
+      }
+      if (rebuild) {
+        for (const list of [data.bonds, data.renderBonds]) {
+          for (const bond of list) { bond.selected = keys.has(bond.key); }
+        }
+        handleRenderMessage({ command: 'render', data });
+      } else {
+        selectionStore.selectedAtomIds = message.selectedAtomIds;
+        selectionStore.selectedBondKeys = [];
+        structureStore.currentSelectedBondKey = null;
+        adsorptionStore.adsorptionReferenceId = null;
+        adsorptionStore.adsorptionAdsorbateIds = message.selectedAtomIds.slice();
+        updateAtomList(data.atoms, message.selectedAtomIds, data.selectedAtomId ?? null, vscode, uiCallbacks);
+        updateBondSelectionUI();
+        brushPanel.update();
+        updateStatusBar();
+      }
+      break;
+    }
     case 'render':
+      if (message.reuseBaseGeometry) {
+        message.data.renderAtoms = message.data.atoms;
+        message.data.renderBonds = message.data.bonds;
+      }
       handleRenderMessage(message);
       break;
 

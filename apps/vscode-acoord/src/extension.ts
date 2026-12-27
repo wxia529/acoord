@@ -12,6 +12,7 @@ import { FileManager } from './io/fileManager.js';
 import { ColorSchemeManager } from './config/colorSchemeManager.js';
 import { ConfigMigration } from './config/configMigration.js';
 import { StructureDocumentManager } from './providers/structureDocumentManager.js';
+import { registerAnalysisCommands } from './commands/analysisCommands.js';
 import { registerAbacusCommands } from './commands/abacusCommands.js';
 
 export function activate(context: vscode.ExtensionContext) {
@@ -36,6 +37,7 @@ export function activate(context: vscode.ExtensionContext) {
     )
   );
   
+  registerAnalysisCommands(context);
   registerAbacusCommands(context, editorProvider);
 
   colorSchemeManager.initialize().catch(console.error);
@@ -157,7 +159,7 @@ export function activate(context: vscode.ExtensionContext) {
           );
           const primaryStructure = structures[structures.length - 1];
           let exportStructures: Structure[] = [primaryStructure];
-          if ((selectedFormat === 'xyz' || selectedFormat === 'xdatcar') && structures.length > 1) {
+          if (FileManager.supportsTrajectoryExport(selectedFormat) && structures.length > 1) {
             const scope = await vscode.window.showQuickPick(
               [
                 { id: 'current', label: 'Current Frame (last frame)' },
@@ -185,8 +187,9 @@ export function activate(context: vscode.ExtensionContext) {
           if ((selectedFormat === 'poscar' || selectedFormat === 'vasp') && !vaspCoordinateMode) {
             return;
           }
+          if (!await StructureDocumentManager.confirmExport(exportStructures, selectedFormat)) { return; }
           const exportContent =
-            (selectedFormat === 'xyz' || selectedFormat === 'xdatcar') && exportStructures.length > 1
+            FileManager.supportsTrajectoryExport(selectedFormat) && exportStructures.length > 1
               ? FileManager.saveStructures(exportStructures, selectedFormat)
               : FileManager.saveStructure(exportStructures[0], selectedFormat, {
                 qePositionUnit: qePositionUnit ?? undefined,
@@ -221,6 +224,12 @@ export function activate(context: vscode.ExtensionContext) {
             return;
           }
 
+          if (FileManager.isReadOnlyFormat(exportUri.fsPath)) {
+            throw new Error('Choose a writable destination format.');
+          }
+          if (exportUri.toString() === fileUri.toString() && exportStructures.length < structures.length) {
+            throw new Error('Choose another file to export a subset of the trajectory.');
+          }
           await vscode.workspace.fs.writeFile(
             exportUri,
             new TextEncoder().encode(exportContent)

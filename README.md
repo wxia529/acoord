@@ -36,7 +36,7 @@ an interactive 3D editor without switching tools.
 | XYZ | yes | yes | Single structures and multi-frame trajectories |
 | CIF | yes | yes | Unit cells and symmetry-expanded atoms |
 | POSCAR / CONTCAR / VASP | yes | yes | Unit cells, selective dynamics, Direct/Cartesian export |
-| XDATCAR | yes | no | VASP trajectory |
+| XDATCAR | yes | yes | VASP trajectory, including repeated cell headers |
 | OUTCAR | yes | no | VASP output structures |
 | PDB | yes | yes | `CRYST1`, `ATOM`, and `HETATM` records |
 | Gaussian input | yes | yes | Preserves route/header metadata |
@@ -138,8 +138,26 @@ and preserve calculation settings:
 - Fixed-atom or selective-dynamics flags are written only when there is a real
   constraint. If all atoms are unconstrained, writable formats omit the redundant
   fixed/free flags where the format allows it.
-- Output/trajectory formats such as XDATCAR, OUTCAR, QE output, and CASTEP
-  output are read-only; use **Save As** to export the current frame or structure.
+- Ordinary saves preserve all XYZ and XDATCAR frames. Use **Save As** to export
+  one frame to a separate file. OUTCAR, QE output and CASTEP output are read-only.
+
+## Analysis and image export
+
+- **ACoord: Compare Structures** reads two saved files and prompts for frames.
+  The report lists Cartesian displacement vectors, RMSD, maximum displacement
+  and volume change. Check that atom order matches. Periodic mode maps the
+  reference fractional coordinates into the target cell before finding the
+  nearest image. Neither mode fits a rotation or translation.
+- **ACoord: ABACUS Preflight** checks a saved calculation directory. Open
+  **Problems** for INPUT and STRU diagnostics. Checks include declared species,
+  ntype, cell volume, KPT, pseudopotential paths and LCAO orbital entries.
+  It does not run ABACUS or validate the contents of pseudopotentials.
+- In **Trajectory**, click the energy trace or jump to its minimum. Values
+  are original calculation energies in eV. Sources are VASP TOTEN, QE total
+  energy converted from Ry, CASTEP final energy and XYZ comments with
+  energy= or energy_ev= (unitless values assumed eV). Gaps indicate missing data.
+- **Export** saves a PNG with optional transparency at 2× or 4× viewport size,
+  or a long edge of 3840 or 7680 pixels, subject to the GPU limit.
 
 ## Monorepo Layout
 
@@ -254,3 +272,10 @@ logic in browser code.
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+## Performance and regression tests
+
+Large trajectories use an editor frame cache. Save As warns when the target
+format may omit populated properties such as constraints, ghost centers or
+calculation settings. See [benchmarks and validation](benchmarks/README.md)
+for reproducible host and Chromium checks, workload definitions and limitations.

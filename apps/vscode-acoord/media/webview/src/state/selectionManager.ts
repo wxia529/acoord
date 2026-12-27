@@ -88,6 +88,9 @@ export function applyBondSelectionFromKeys(bondKeys: string[], mode: string, vsc
   setSelectedBondSelection(Array.from(nextSet), true, vscode);
 }
 
+const listedAtoms = new WeakMap<HTMLElement, Atom[]>();
+
+/** Reuse list rows when only selection or size overrides change. */
 export function updateAtomList(
   atoms: Atom[],
   selectedIds: string[],
@@ -124,23 +127,50 @@ export function updateAtomList(
 
   const atomList = document.getElementById('atom-list') as HTMLElement | null;
   if (atomList) {
-    atomList.innerHTML = '';
-    atoms.forEach((atom, index) => {
-      const item = document.createElement('div');
-      const isSelected = normalizedSelectedIds.includes(atom.id);
-      const hasSizeOverride = hasAtomSizeOverride(atom.id);
-      item.className = 'atom-item'
-        + (isSelected ? ' selected' : '')
-        + (hasSizeOverride ? ' size-override' : '');
-      item.textContent = (atom.displayLabel ?? atom.element) + ' #' + (index + 1);
-      item.title = atom.id;
-      item.addEventListener('click', (event: MouseEvent) =>
-        handleSelect(atom.id, (event.ctrlKey || event.metaKey), false, vscode, callbacks));
-      atomList.appendChild(item);
-    });
+    const virtual = atoms.length > 500;
+    const rowHeight = 32;
+    const reuse = listedAtoms.get(atomList) === atoms && (virtual || atomList.childElementCount === atoms.length);
+    const selectedSet = new Set(normalizedSelectedIds);
+    const drawRows = (): void => {
+      const start = virtual ? Math.min(atoms.length - 20, Math.max(0, Math.floor(atomList.scrollTop / rowHeight) - 5)) : 0;
+      const end = virtual ? Math.min(start + 20, atoms.length) : atoms.length;
+      for (let i = start; i < end; i++) {
+        const atom = atoms[i];
+        const row = i - start;
+        const item = atomList.children[row] as HTMLElement | undefined ?? document.createElement('div');
+        if (!item.parentNode) {
+          item.addEventListener('click', event =>
+            handleSelect(item.title, event.ctrlKey || event.metaKey, false, vscode, callbacks));
+          atomList.appendChild(item);
+        }
+        item.className = 'atom-item'
+          + (selectedSet.has(atom.id) ? ' selected' : '')
+          + (hasAtomSizeOverride(atom.id) ? ' size-override' : '');
+        if (item.title !== atom.id) {
+          item.textContent = (atom.displayLabel ?? atom.element) + ' #' + (i + 1);
+          item.title = atom.id;
+        }
+        if (virtual) {
+          item.style.height = (rowHeight - 4) + 'px';
+          item.style.boxSizing = 'border-box';
+          item.style.margin = (row ? 0 : start * rowHeight) + 'px 0 ' +
+            (4 + (i === end - 1 ? (atoms.length - end) * rowHeight : 0)) + 'px';
+        }
+      }
+      while (atomList.childElementCount > end - start && atomList.lastElementChild) {
+        atomList.lastElementChild.remove();
+      }
+    };
+    if (!reuse) {
+      atomList.replaceChildren();
+      atomList.scrollTop = 0;
+      listedAtoms.set(atomList, atoms);
+    }
+    atomList.onscroll = virtual ? drawRows : null;
+    drawRows();
   }
 
-  const selected = atoms.find((atom) => atom.id === effectiveSelectedId) || null;
+  const selected = effectiveSelectedId ? getAtomById(effectiveSelectedId) : null;
   structureStore.currentSelectedAtom = selected;
   selectionStore.selectedAtomIds = normalizedSelectedIds;
   if (normalizedSelectedIds.length >= 2) {

@@ -1,3 +1,4 @@
+import type { FrameIndex } from '../frameIndex.js';
 import { Structure } from '../../models/structure.js';
 import { Atom } from '../../models/atom.js';
 import { UnitCell } from '../../models/unitCell.js';
@@ -68,19 +69,21 @@ export class QEParser extends StructureParser {
     return structure;
   }
 
-  parseTrajectory(content: string): Structure[] {
+  parseTrajectory(content: string, indexStore?: FrameIndex): Structure[] {
     const lines = content.split(/\r?\n/);
     let frames: Structure[];
-    if (this.looksLikeQeOutput(lines)) {
-      frames = this.parseOutputTrajectory(lines);
+    const output = this.looksLikeQeOutput(lines);
+    if (output) {
+      frames = this.parseOutputTrajectory(lines, indexStore);
     } else if (this.looksLikeQeInput(lines)) {
       frames = [this.parseInput(lines)];
     } else {
-      frames = this.parseOutputTrajectory(lines);
+      frames = this.parseOutputTrajectory(lines, indexStore);
     }
     
-    for (const frame of frames) {
-      frame.metadata.set('qeRawContent', content);
+    // Only input templates are reused by the writer. Do not duplicate logs in backups.
+    if (!output && frames !== indexStore?.frames) {
+      for (const frame of frames) { frame.metadata.set('qeRawContent', content); }
     }
     
     return frames;
@@ -565,13 +568,13 @@ export class QEParser extends StructureParser {
     return structure;
   }
 
-  private parseOutputTrajectory(lines: string[]): Structure[] {
+  private parseOutputTrajectory(lines: string[], indexStore?: FrameIndex): Structure[] {
     const nat = this.extractNat(lines);
     let alat = this.extractAlat(lines);
 
     let currentCellVectors: number[][] | null = null;
     let lastCellVectors: number[][] | null = null;
-    const frames: Structure[] = [];
+    const frames: Structure[] = indexStore?.frames ?? [];
 
     for (let i = 0; i < lines.length; i++) {
       const trimmed = lines[i].trim();
@@ -579,6 +582,12 @@ export class QEParser extends StructureParser {
         continue;
       }
 
+      const energy = trimmed.match(/^!\s+total energy\s*=\s*([+\-.\dEe]+)\s+Ry/i);
+      if (energy && frames.length) {
+        const value = Number(energy[1]) * 13.605693122994;
+        if (indexStore) { indexStore.setLastEnergy(value); }
+        else { frames[frames.length - 1].metadata.set('energyEv', value); }
+      }
       const alatLine = this.parseAlatFromLine(trimmed);
       if (this.isPositiveNumber(alatLine)) {
         alat = alatLine;
@@ -612,7 +621,8 @@ export class QEParser extends StructureParser {
         const block = this.parsePositionsBlock(lines, i, currentCellVectors, alat, nat);
         if (block.atoms.length > 0) {
           const frameCell: number[][] | null = currentCellVectors || lastCellVectors;
-          frames.push(this.buildStructureFromParsedAtoms(block.atoms, frameCell));
+          const load = (): Structure => this.buildStructureFromParsedAtoms(block.atoms, frameCell);
+          if (indexStore) { indexStore.add(load); } else { frames.push(load()); }
           if (frameCell) {
             lastCellVectors = frameCell;
           }
@@ -625,7 +635,8 @@ export class QEParser extends StructureParser {
         const parsed = this.parseTauPositionsBlock(lines, i, alat, nat);
         if (parsed.length > 0) {
           const frameCell: number[][] | null = currentCellVectors || lastCellVectors;
-          frames.push(this.buildStructureFromParsedAtoms(parsed, frameCell));
+          const load = (): Structure => this.buildStructureFromParsedAtoms(parsed, frameCell);
+          if (indexStore) { indexStore.add(load); } else { frames.push(load()); }
         }
       }
     }

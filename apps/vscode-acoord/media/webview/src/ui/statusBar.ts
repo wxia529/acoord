@@ -38,6 +38,8 @@ export function updateStatusBar(force?: boolean): void {
   
   updateModeDisplay(modeEl, hintEl);
   updateSelectionDisplay(selectionEl);
+  const remove = document.getElementById('toolbar-delete');
+  if (remove) { remove.hidden = !selectionStore.selectedAtomIds.length && !selectionStore.selectedBondKeys.length; }
   updateMeasurementDisplay();
   updateFrameDisplay(frameEl);
   
@@ -156,6 +158,7 @@ export function updateToolButtons(): void {
   const buttons = document.querySelectorAll('.tool-btn');
   buttons.forEach(btn => {
     const tool = btn.getAttribute('data-tool');
+    btn.setAttribute('aria-pressed', String(tool === interactionStore.currentTool));
     if (tool === interactionStore.currentTool) {
       btn.classList.add('active');
     } else {

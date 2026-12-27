@@ -105,20 +105,20 @@ export class MessageRouter {
       this.renderer.setShowUnitCell(!!nextStructure.unitCell);
       this.renderer.setTrajectoryFrameInfo(nextIndex, this.trajectoryManager.frameCount);
       this.selectionService.clearSelection();
-      this.undoManager.clear();
       return true;
     });
 
     this.registerTyped('beginDrag', (message) => {
       if (message.atomId && !this.trajectoryManager.isEditing) {
-        const editStructure = this.trajectoryManager.beginEdit();
-        this.undoManager.push(editStructure);
+        this.trajectoryManager.beginEdit();
       }
       return true;
     });
 
-    this.registerTyped('endDrag', () => {
-      if (this.trajectoryManager.isEditing) {
+    this.registerTyped('endDrag', (message) => {
+      if (message.cancelled) {
+        this.renderer.setStructure(this.trajectoryManager.rollbackEdit());
+      } else if (this.trajectoryManager.isEditing) {
         this.trajectoryManager.commitEdit();
       }
       return true;
@@ -644,13 +644,18 @@ export class MessageRouter {
     });
 
     this.registerTyped('pasteSelection', (message) => {
-      const structure = this.trajectoryManager.activeStructure;
-      
-      this.undoManager.push(structure);
-      const newAtomIds = this.clipboardService.paste(structure, message.offset);
-      
-      this.selectionService.setSelection(newAtomIds);
-      this.renderer.setStructure(structure);
+      const structure = this.trajectoryManager.beginEdit();
+      try {
+        const newAtomIds = this.clipboardService.paste(structure, message.offset);
+        const original = this.trajectoryManager.editSnapshot;
+        if (original && newAtomIds.length) { this.undoManager.push(original); }
+        this.trajectoryManager.commitEdit();
+        this.renderer.setStructure(structure);
+        this.selectionService.setSelection(newAtomIds);
+      } catch (error) {
+        this.renderer.setStructure(this.trajectoryManager.rollbackEdit());
+        throw error;
+      }
       return true;
     });
   }

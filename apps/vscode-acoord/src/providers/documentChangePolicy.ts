@@ -1,3 +1,4 @@
+import type { Structure } from '../models/structure.js';
 import type { WebviewToExtensionMessage } from '../shared/protocol.js';
 
 type WebviewCommand = WebviewToExtensionMessage['command'];
@@ -42,4 +43,21 @@ const DOCUMENT_MUTATION_COMMANDS = new Set<WebviewCommand>([
  */
 export function isDocumentMutationMessage(message: WebviewToExtensionMessage): boolean {
   return DOCUMENT_MUTATION_COMMANDS.has(message.command);
+}
+
+/** Capture just the affected rows for edits that cannot change topology. */
+export function captureMutation(frame: Structure, message: WebviewToExtensionMessage): unknown {
+  switch (message.command) {
+    case 'moveAtom':
+      return frame.getAtom(message.atomId)?.toJSON();
+    case 'setAtomsPositions':
+      return message.atomPositions.map(({ id }) => frame.getAtom(id)?.toJSON());
+    case 'moveGroup':
+    case 'rotateGroup':
+    case 'setAtomRadius':
+    case 'setAtomColor':
+      return message.atomIds.map(id => frame.getAtom(id)?.toJSON());
+    default:
+      return frame.toJSON();
+  }
 }

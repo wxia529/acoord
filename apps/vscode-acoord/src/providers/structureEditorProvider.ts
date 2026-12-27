@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
 import * as vscode from 'vscode';
 import { Structure } from '../models/structure.js';
 import { RenderMessageBuilder } from '../renderers/renderMessageBuilder.js';
 import { ColorSchemeManager } from '../config/colorSchemeManager.js';
 import { DisplaySettings } from '../config/types.js';
 import { getDefaultDisplaySettings } from '../config/defaults.js';
+import { decodeBackup, encodeBackup } from '../io/editorBackup.js';
 import { FileManager } from '../io/fileManager.js';
 import { UndoManager } from './undoManager.js';
 import { TrajectoryManager } from './trajectoryManager.js';
@@ -16,13 +18,14 @@ import { MessageRouter } from '../services/messageRouter.js';
 import { DisplayConfigService } from '../services/displayConfigService.js';
 import { DocumentService } from '../services/documentService.js';
 import { ClipboardService } from '../services/clipboardService.js';
-import { isDocumentMutationMessage } from './documentChangePolicy.js';
+import { captureMutation, isDocumentMutationMessage } from './documentChangePolicy.js';
 
-import type { WebviewToExtensionMessage } from '../shared/protocol.js';
+import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '../shared/protocol.js';
 
 export class StructureDocument implements vscode.CustomDocument {
   /** Frames restored from a hot-exit backup, if one was present at open time. */
   backupFrames?: Structure[];
+  backupActiveIndex?: number;
 
   constructor(readonly uri: vscode.Uri) {}
 
@@ -53,7 +56,8 @@ class EditorSession {
   }
 
   displaySettings?: DisplaySettings;
-  dragStartFingerprint?: string;
+  energySource?: Structure[];
+  dragging = false;
   
   getColorScheme() {
     return this.renderer.getColorScheme();
@@ -103,10 +107,11 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       try {
         const backupUri = vscode.Uri.parse(openContext.backupId);
         const raw = await vscode.workspace.fs.readFile(backupUri);
-        const jsonData = JSON.parse(new TextDecoder().decode(raw)) as ReturnType<Structure['toJSON']>[];
-        document.backupFrames = jsonData.map(f => Structure.fromJSON(f));
-      } catch {
-        // If backup cannot be read, fall through to normal file load.
+        const backup = decodeBackup(uri.fsPath, new TextDecoder().decode(raw));
+        document.backupFrames = backup.frames;
+        document.backupActiveIndex = backup.activeIndex;
+      } catch (error) {
+        throw new Error(`Could not restore unsaved edits: ${String(error)}`);
       }
     }
     return document;
@@ -130,7 +135,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       vscode.window.showErrorMessage('Failed to load structure: no frame found.');
       return;
     }
-    const initialFrameIndex = TrajectoryManager.defaultFrameIndex(frames);
+    const initialFrameIndex = document.backupActiveIndex ?? TrajectoryManager.defaultFrameIndex(frames);
 
     const key = `session_${++this.nextSessionId}`;
     const traj = new TrajectoryManager(frames, initialFrameIndex);
@@ -140,7 +145,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
     const undoMaxDepth = vscode.workspace
       .getConfiguration('acoord')
       .get<number>('undoMaxDepth', 100);
-    const undoManager = new UndoManager(undoMaxDepth);
+    const undoManager = new UndoManager(undoMaxDepth, undefined, traj);
     const selectionService = new SelectionService(renderer);
     const bondService = new BondService(renderer, traj, undoManager, selectionService);
     const atomEditService = new AtomEditService(renderer, traj, undoManager);
@@ -216,7 +221,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
         }
         try {
           const content = savedDoc.getText();
-          const updatedFrames = FileManager.loadStructures(session.document.uri.fsPath, content);
+          const updatedFrames = FileManager.loadEditorFrames(session.document.uri.fsPath, content);
           if (!updatedFrames || updatedFrames.length === 0) {
             return;
           }
@@ -255,21 +260,8 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       return;
     }
 
-    if (message.command === 'undo') {
-      const hadContent = !session.undoManager.isEmpty;
-      this.undoLastEdit(session);
-      if (hadContent) {
-        this.notifyDocumentChanged(session, 'Undo');
-      }
-      return;
-    }
-
-    if (message.command === 'redo') {
-      const hadContent = session.undoManager.canRedo;
-      this.redoLastEdit(session);
-      if (hadContent) {
-        this.notifyDocumentChanged(session, 'Redo');
-      }
+    if (message.command === 'undo' || message.command === 'redo') {
+      await vscode.commands.executeCommand(message.command);
       return;
     }
 
@@ -277,26 +269,49 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       (message.command === 'moveAtom' && message.preview === true) ||
       (message.command === 'moveGroup' && message.preview === true) ||
       (message.command === 'setAtomsPositions' && message.preview === true);
-    const isMutation = !isPreviewDrag && isDocumentMutationMessage(message);
-    const fingerprintBefore = isMutation
-      ? this.getDocumentFingerprint(session)
+    const isMutation = !isPreviewDrag && isDocumentMutationMessage(message)
+      && !(message.command === 'setAtomsPositions' && session.dragging);
+    // clearBonds is the only operation that also edits inactive frames.
+    const clearingOtherFrames = message.command === 'clearBonds' &&
+      session.trajectoryManager.residentFrames.some(frame => frame.bonds.length > 0 || frame.periodicBondImages.size > 0);
+    const before = isMutation
+      ? captureMutation(session.trajectoryManager.activeStructure, message)
       : undefined;
     if (message.command === 'beginDrag') {
-      session.dragStartFingerprint = this.getDocumentFingerprint(session);
+      session.dragging = true;
     }
+    if (session.dragging && message.command === 'setTrajectoryFrame') {
+      this.renderStructure(session);
+      return;
+    }
+    const original = message.command === 'endDrag' && session.dragging
+      ? session.trajectoryManager.editSnapshot : null;
     const handled = await messageRouter.route(message);
 
     if (handled) {
+      if (message.command === 'setSelection' || message.command === 'selectAtom' ||
+          message.command === 'selectBond' || message.command === 'setBondSelection') {
+        await session.webviewPanel.webview.postMessage({
+          command: 'selectionChanged',
+          ...session.selectionService.getState(),
+        } satisfies ExtensionToWebviewMessage);
+        return;
+      }
+      if (message.command === 'getState') {
+        session.energySource = undefined;
+      }
+      if (['copySelection', 'saveRenderedImage', 'saveStructureAs', 'openSource', 'reloadStructure', 'loadColorScheme'].includes(message.command)) {
+        return;
+      }
       if (message.command === 'endDrag') {
-        // A drag sequence is complete. Do NOT call renderStructure() here
-        // because setAtomsPositions (sent just before endDrag from the webview)
-        // has already updated the model. Calling renderStructure() would send
-        // the full render message back and overwrite the positions we just set.
-        const fingerprintAfter = this.getDocumentFingerprint(session);
-        if (session.dragStartFingerprint && session.dragStartFingerprint !== fingerprintAfter) {
+        session.dragging = false;
+        if (message.cancelled) {
+          this.renderStructure(session);
+        } else if (original && !isDeepStrictEqual(original.toJSON().atoms,
+          session.trajectoryManager.activeStructure.toJSON().atoms)) {
+          session.undoManager.push(original);
           this.notifyDocumentChanged(session, 'Drag');
         }
-        session.dragStartFingerprint = undefined;
         return;
       } else if (message.command !== 'beginDrag') {
         // Preview drag messages update the extension model but must NOT trigger
@@ -307,7 +322,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
         // fight the local preview, producing the drag-stutter bug.
         // See DEVELOPMENT.md §12.3 and §15.3.
         if (!isPreviewDrag) {
-          if (isMutation && fingerprintBefore !== this.getDocumentFingerprint(session)) {
+          if (isMutation && (clearingOtherFrames || !isDeepStrictEqual(before, captureMutation(session.trajectoryManager.activeStructure, message)))) {
             this.notifyDocumentChanged(session, `Command: ${message.command}`);
           }
           this.renderStructure(session);
@@ -343,17 +358,26 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       renderer.setOptions({ displaySettings: session.displaySettings });
     }
 
-    const message = renderer.getRenderMessage();
+    const message = renderer.getRenderMessage(true);
+    if (session.energySource !== traj.frames) {
+      session.energySource = traj.frames;
+      const values = traj.energies;
+      let minIndex = -1;
+      let min = Infinity;
+      let max = -Infinity;
+      values.forEach((value, index) => {
+        if (value === null) { return; }
+        if (value < min) { min = value; minIndex = index; }
+        max = Math.max(max, value);
+      });
+      message.energySeries = minIndex < 0 ? { values: [], minIndex, max: 0 } : { values, minIndex, max };
+    }
 
     if (session.displaySettings) {
       message.displaySettings = session.displaySettings;
     }
 
     webviewPanel.webview.postMessage(message);
-  }
-
-  private getDocumentFingerprint(session: EditorSession): string {
-    return JSON.stringify(session.trajectoryManager.frames.map((frame) => frame.toJSON()));
   }
 
   private notifyDocumentChanged(session: EditorSession, label: string = 'Structure modified'): void {
@@ -420,7 +444,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
     const format = FileManager.resolveFormat(destination.fsPath, 'xyz');
     try {
       let exportFrames: Structure[] = [traj.activeStructure];
-      if ((format === 'xyz' || format === 'xdatcar') && traj.frameCount > 1) {
+      if (FileManager.supportsTrajectoryExport(format) && traj.frameCount > 1) {
         const chosen = await StructureDocumentManager.pickTrajectoryExportFrames(
           traj.frames,
           traj.activeStructure,
@@ -443,6 +467,9 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
         : undefined;
       if ((format === 'poscar' || format === 'vasp') && !vaspCoordinateMode) {
         throw new Error('Save As cancelled.');
+      }
+      if (document.uri.toString() === destination.toString() && exportFrames.length < traj.frameCount) {
+        throw new Error('Choose another file to export a subset of the trajectory.');
       }
       await StructureDocumentManager.saveAs(destination, exportFrames, format, {
         qePositionUnit: qePositionUnit ?? undefined,
@@ -497,7 +524,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
     const backupUri = context.destination;
     const session = this.findSessionByDocument(document as StructureDocument);
     if (session) {
-      const data = JSON.stringify(session.trajectoryManager.frames.map(f => f.toJSON()));
+      const data = encodeBackup(session.trajectoryManager.frames, session.trajectoryManager.activeIndex);
       await vscode.workspace.fs.writeFile(backupUri, Buffer.from(data));
     }
     return {

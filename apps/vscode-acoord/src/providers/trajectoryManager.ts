@@ -1,3 +1,4 @@
+import { FrameIndex } from '../io/frameIndex.js';
 import { Structure } from '../models/structure.js';
 import { BondSchemeId } from '../shared/protocol.js';
 
@@ -14,14 +15,21 @@ export class TrajectoryManager {
 
   set(frames: Structure[], activeIndex: number): void {
     this._frames = frames.length > 0 ? frames : [new Structure('')];
-    this._activeIndex = Math.max(0, Math.min(this._frames.length - 1, Math.floor(activeIndex)));
+    this.setActiveIndex(activeIndex);
     this._isEditing = false;
     this._editSnapshot = null;
     this._activeBondScheme = null;
   }
 
   setActiveIndex(index: number): void {
-    this._activeIndex = Math.max(0, Math.min(this._frames.length - 1, Math.floor(index)));
+    const next = Math.max(0, Math.min(this._frames.length - 1, Math.floor(index)));
+    const store = FrameIndex.lookup(this._frames);
+    if (store) {
+      // Materialize first so a malformed frame cannot replace the visible frame.
+      void this._frames[next];
+      store.activeIndex = next;
+    }
+    this._activeIndex = next;
     this._isEditing = false;
     this._editSnapshot = null;
   }
@@ -34,6 +42,17 @@ export class TrajectoryManager {
 
   get frames(): Structure[] {
     return this._frames;
+  }
+
+  get residentFrames(): Structure[] {
+    return FrameIndex.lookup(this._frames)?.resident ?? this._frames;
+  }
+
+  get energies(): (number | null)[] {
+    return FrameIndex.lookup(this._frames)?.energies ?? this._frames.map(frame => {
+      const value = frame.metadata.get('energyEv');
+      return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    });
   }
 
   get activeIndex(): number {
@@ -62,10 +81,16 @@ export class TrajectoryManager {
 
   beginEdit(): Structure {
     if (!this._isEditing) {
+      FrameIndex.lookup(this._frames)?.pin(this._activeIndex);
       this._editSnapshot = this._frames[this._activeIndex].clone();
       this._isEditing = true;
     }
     return this._frames[this._activeIndex];
+  }
+
+  /** Original frame held for the duration of a preview transaction. */
+  get editSnapshot(): Structure | null {
+    return this._editSnapshot;
   }
 
   commitEdit(): void {

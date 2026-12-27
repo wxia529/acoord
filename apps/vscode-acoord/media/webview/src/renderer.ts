@@ -29,7 +29,6 @@ export function initRenderer(canvas: HTMLCanvasElement): RendererApi {
     onError: (msg: string) => console.error('[acoord-3d]', msg),
     onStatus: (msg: string) => console.log('[acoord-3d]', msg),
     onCameraChange: (quaternion: THREE.Quaternion) => {
-      console.log('[renderer] onCameraChange called');
       axisIndicator.update(quaternion);
     },
   });

@@ -135,6 +135,13 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for detailed architecture and contribution 
 2. Click the **preview icon** in the editor title bar, or
 3. Run `ACoord: Open Structure Editor` from Command Palette (Ctrl+Shift+P)
 
+### Editor layout
+
+- Choose **Select**, **Add**, or **Delete** on the left. The controls above the canvas change with the tool. Use **Fit** to recenter the structure.
+- Use the **a**, **b**, and **c** buttons above the canvas to align the view.
+- The right inspector groups controls under **Atoms**, **Structure**, **Style**, and **View**. Drag the divider or focus it and press the left or right arrow to resize it.
+- Toggle the inspector from the top right. In narrow windows it opens over the canvas. Press Esc to close it.
+
 ### Basic Operations
 
 | Action | Method |
@@ -147,8 +154,8 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for detailed architecture and contribution 
 | **Box select** | Shift+drag in empty space |
 | **Move atoms** | Shift+drag selected atoms |
 | **Delete atoms** | Press Delete/Backspace |
-| **Add atom** | Select an element and use **Brush**, Quick Add, or press `A` |
-| **Pull out an atom** | Enable **Brush**, then drag from an existing atom and release |
+| **Add atom** | Choose **Add** (`A`) and an element, or use **Quick Add** |
+| **Pull out an atom** | Choose **Add**, then drag from an existing atom and release |
 
 ### Measurement
 
@@ -161,7 +168,7 @@ Select 2, 3, or 4 atoms to display:
 
 1. Click **Save** (Ctrl+S) to save in current format
 2. Click **Save As** (Ctrl+Shift+S) to choose format
-3. Click **Export Image** to save high-resolution PNG
+3. Click **Export PNG** to save high-resolution PNG
 
 When exporting QE input, choose fractional `crystal` or Cartesian `angstrom`
 atomic positions. VASP/POSCAR export similarly offers `Direct` or `Cartesian`
@@ -224,10 +231,11 @@ Apply to selected atoms using the **Apply** button.
 
 For multi-frame files (XDATCAR, trajectory XYZ, etc.):
 
-1. Open the **Trajectory** panel
-2. Use frame navigation buttons or slider
+1. The timeline appears automatically below the canvas.
+2. Drag the slider, enter a frame number, or use the navigation buttons.
 3. Click **Play** for automatic playback
-4. Adjust playback speed (1-30 fps)
+4. Adjust playback speed (1–30 fps).
+5. When original energies are available, click the trace to seek or choose **Go to minimum**.
 
 ### Supercell Generation
 

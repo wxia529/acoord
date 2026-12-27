@@ -176,6 +176,10 @@ export interface WireRenderData {
 
 export interface RenderMessage {
   command: 'render';
+  /** Base geometry is sent once for an unreplicated cell. */
+  reuseBaseGeometry?: boolean;
+  /** Original calculation energies, sent on trajectory load only. */
+  energySeries?: { values: (number | null)[]; minIndex: number; max: number };
   data: WireRenderData;
   displaySettings?: WireDisplaySettings;
 }
@@ -223,6 +227,7 @@ export interface ColorSchemeErrorMessage {
  */
 export type ExtensionToWebviewMessage =
   | RenderMessage
+  | { command: 'selectionChanged'; selectedAtomIds: string[]; selectedBondKeys: string[] }
   | ImageSavedMessage
   | ImageSaveFailedMessage
   | ColorSchemesLoadedMessage
@@ -250,6 +255,7 @@ export interface BeginDragMessage {
 
 export interface EndDragMessage {
   command: 'endDrag';
+  cancelled?: boolean;
 }
 
 export interface UndoMessage {

@@ -19,6 +19,7 @@ export function togglePanel(panelId: string): void {
     panel.classList.toggle('collapsed');
     const isCollapsed = panel.classList.contains('collapsed');
     toggle.textContent = isCollapsed ? '▶' : '▼';
+    toggle.closest('button')?.setAttribute('aria-expanded', String(!isCollapsed));
     savePanelState(panelId, !isCollapsed);
   }
 }
@@ -71,39 +72,13 @@ export function setupCollapsiblePanels(): void {
       toggle.textContent = isCollapsed ? '▶' : '▼';
     }
 
+    header.setAttribute('aria-expanded', String(!content.classList.contains('collapsed')));
     header.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
       togglePanel(panelId as string);
     });
   });
-}
-
-export function setupTabs(): void {
-  const tabButtons = Array.from(document.querySelectorAll('.tab-button')) as HTMLElement[];
-  const tabPanes = Array.from(document.querySelectorAll('.tab-pane')) as HTMLElement[];
-  if (tabButtons.length === 0 || tabPanes.length === 0) { return; }
-
-  const activateTab = (targetId: string) => {
-    tabButtons.forEach((button) => {
-      button.classList.toggle('active', (button as HTMLElement & { dataset: DOMStringMap }).dataset['tabTarget'] === targetId);
-    });
-    tabPanes.forEach((pane) => {
-      pane.classList.toggle('active', pane.id === targetId);
-    });
-  };
-
-  tabButtons.forEach((button) => {
-    button.addEventListener('click', () => {
-      const targetId = (button as HTMLElement & { dataset: DOMStringMap }).dataset['tabTarget'];
-      if (!targetId) { return; }
-      activateTab(targetId);
-    });
-  });
-
-  const firstBtn = tabButtons[0] as HTMLElement & { dataset: DOMStringMap };
-  const defaultTarget = firstBtn.dataset['tabTarget'];
-  if (defaultTarget) { activateTab(defaultTarget); }
 }
 
 export function normalizeSliderValue(

@@ -580,3 +580,37 @@ describe('Structure', () => {
     });
   });
 });
+
+describe('Periodic grid search', () => {
+  it('matches exhaustive nearest images in a skew cell, including wrapped pairs', () => {
+    const frame = new Structure('skew',true);
+    const cell = new UnitCell(5,6,7,80,85,55);
+    frame.unitCell = cell;
+    for (let i=0;i<48;i++) {
+      const point = cell.fractionalToCartesian((i*17%47)/47,(i*23%43)/43,(i*7%41)/41);
+      frame.addAtom(new Atom('C', ...point));
+    }
+    frame.calculateBonds();
+    const expected = new Map<string,number[]>();
+    for (const a of frame.atoms) {
+      for (const b of frame.atoms) {
+        if (a.id >= b.id) { continue; }
+        let best = 2 * 0.76 * 1.1;
+        for (let i=-1;i<=1;i++) {
+          for (let j=-1;j<=1;j++) {
+            for (let k=-1;k<=1;k++) {
+              const [x,y,z] = cell.fractionalToCartesian(i,j,k);
+              const distance = Math.hypot(b.x+x-a.x,b.y+y-a.y,b.z+z-a.z);
+              if (distance < best) {
+                best = distance;
+                expected.set(Structure.bondKey(a.id,b.id),[i,j,k]);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(frame.periodicBondImages).to.deep.equal(expected);
+    expect(frame.bonds.length).to.equal(expected.size);
+  });
+});

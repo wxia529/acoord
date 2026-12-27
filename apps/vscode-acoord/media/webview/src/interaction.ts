@@ -44,7 +44,7 @@ export interface InteractionHandlers {
   onBeginDrag?: (atomId: string) => void;
   onDragAtom: (atomId: string, intersection: Vector3) => void;
   onDragGroup?: (delta: Vector3) => void;
-  onEndDrag?: () => void;
+  onEndDrag?: (cancelled?: boolean) => void;
   onDelete?: () => void;
   onSelectAll?: () => void;
   onInvertSelection?: () => void;
@@ -80,7 +80,7 @@ function getSelectedCentroid(): Vector3 | null {
   
   let cx = 0, cy = 0, cz = 0, count = 0;
   for (const id of ids) {
-    const mesh = renderer.getAtomMeshes().get(id);
+    const mesh = renderer.getAtomTargets().get(id);
     if (mesh) {
       cx += mesh.position.x;
       cy += mesh.position.y;
@@ -96,7 +96,7 @@ function captureRightDragRotationBase(): { id: string; pos: [number, number, num
   const ids = selectionStore.selectedAtomIds;
   const base: { id: string; pos: [number, number, number] }[] = [];
   for (const id of ids) {
-    const mesh = renderer.getAtomMeshes().get(id);
+    const mesh = renderer.getAtomTargets().get(id);
     if (mesh) {
       base.push({
         id,
@@ -148,30 +148,25 @@ function setTool(tool: ToolType, canvas: HTMLCanvasElement, handlers: Interactio
   } else {
     canvas.style.cursor = 'default';
   }
-  const brushButton = document.getElementById('toolbar-atom-brush');
-  if (brushButton) {
-    brushButton.setAttribute('appearance', tool === 'add' ? 'primary' : 'secondary');
-    brushButton.setAttribute('aria-pressed', String(tool === 'add'));
-  }
+  const add = document.getElementById('add-options');
+  const box = document.getElementById('box-options');
+  const label = document.getElementById('brush-element');
+  if (add) { add.hidden = tool !== 'add'; }
+  if (box) { box.hidden = tool === 'add'; }
+  if (label) { label.textContent = interactionStore.addingAtomElement ?? 'C'; }
 }
 
 function setupLeftToolbar(canvas: HTMLCanvasElement, handlers: InteractionHandlers): void {
   const toolbar = document.getElementById('left-toolbar');
   if (!toolbar) { return; }
   
-  toolbar.addEventListener('click', (e) => {
-    const target = e.target as HTMLElement;
-    if (target.classList.contains('tool-btn')) {
-      const tool = target.getAttribute('data-tool') as ToolType;
-      if (tool) {
-        setTool(tool, canvas, handlers);
-      }
+  toolbar.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tool]') : null;
+    const tool = target?.dataset.tool;
+    if (tool === 'select' || tool === 'add' || tool === 'delete') {
+      setTool(tool === interactionStore.currentTool ? 'select' : tool, canvas, handlers);
+      canvas.focus({ preventScroll: true });
     }
-  });
-
-  const brushButton = document.getElementById('toolbar-atom-brush');
-  brushButton?.addEventListener('click', () => {
-    setTool(interactionStore.currentTool === 'add' ? 'select' : 'add', canvas, handlers);
   });
 }
 
@@ -325,7 +320,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     const ids = selectionStore.selectedAtomIds;
     if (ids.length === 0) { return; }
     
-    const firstMesh = renderer.getAtomMeshes().get(ids[0]);
+    const firstMesh = renderer.getAtomTargets().get(ids[0]);
     if (!firstMesh) { return; }
     
     const last = interactionStore.lastDragWorld instanceof Vector3 
@@ -342,7 +337,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     
     if (_delta.length() > 0) {
       for (const id of ids) {
-        const mesh = renderer.getAtomMeshes().get(id);
+        const mesh = renderer.getAtomTargets().get(id);
         if (mesh) {
           _newPos.copy(mesh.position).add(_delta);
           renderer.updateAtomPosition(id, _newPos);
@@ -429,9 +424,8 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouse, camera);
-        const hits = raycaster.intersectObjects(Array.from(renderer.getAtomMeshes().values()));
-        const sourceMesh = hits[0]?.object;
-        const atomId = sourceMesh?.userData?.atomId as string | undefined;
+        const sourceMesh = renderer.pickAtom(raycaster);
+        const atomId = sourceMesh?.id;
         if (!sourceMesh || !atomId) {
           handlers.onSetStatus('Atom brush: start the drag on an existing atom');
           return;
@@ -456,7 +450,6 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     const raycaster = renderer.getRaycaster();
     const mouse = renderer.getMouse();
     const camera = renderer.getCamera();
-    const meshes = Array.from(renderer.getAtomMeshes().values());
     const bondMeshes = renderer.getBondMeshes ? renderer.getBondMeshes() : [];
     if (!raycaster || !mouse || !camera) { return; }
 
@@ -464,11 +457,9 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(mouse, camera);
-    const hits = meshes.length > 0 ? raycaster.intersectObjects(meshes) : [];
-    
-    if (hits.length > 0) {
-      const hit = hits[0];
-      const atomId = hit.object.userData && (hit.object.userData as Record<string, unknown>).atomId as string | undefined;
+    const hit = renderer.pickAtom(raycaster);
+    if (hit) {
+      const atomId = hit.id;
       if (atomId) {
         if (currentTool === 'delete') {
           if (handlers.onDeleteAtoms) {
@@ -594,7 +585,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
       raycaster.setFromCamera(mouse, camera);
       const hit = raycaster.ray.intersectPlane(renderer.getDragPlane(), _intersection);
       if (hit) {
-        const mesh = renderer.getAtomMeshes().get(interactionStore.dragAtomId);
+        const mesh = renderer.getAtomTargets().get(interactionStore.dragAtomId);
         let nextPosition: Vector3;
         if (mesh) {
           _newPos.copy(mesh.position).lerp(_intersection, dragLerp);
@@ -614,7 +605,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
           _delta.sub(_normalDelta);
           if (_delta.length() > 0) {
             for (const id of selectionStore.selectedAtomIds) {
-              const selectedMesh = renderer.getAtomMeshes().get(id);
+              const selectedMesh = renderer.getAtomTargets().get(id);
               if (selectedMesh) {
                 _newPos.copy(selectedMesh.position).add(_delta);
                 renderer.updateAtomPosition(id, _newPos);
@@ -685,9 +676,10 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
       
       if (wasMoved) {
         if (interactionStore.rightDragType === 'rotate') {
+          const scale = renderer.getScale() || 1;
           const updated = selectionStore.selectedAtomIds.map(id => {
-            const mesh = renderer.getAtomMeshes().get(id);
-            return mesh ? { id, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : null;
+            const mesh = renderer.getAtomTargets().get(id);
+            return mesh ? { id, x: mesh.position.x / scale, y: mesh.position.y / scale, z: mesh.position.z / scale } : null;
           }).filter((e): e is { id: string; x: number; y: number; z: number } => e !== null);
           
           if (handlers.onSetAtomsPositions && updated.length > 0) {
@@ -792,7 +784,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
       const camera = renderer.getCamera();
       if (handlers.onBoxSelect && camera && (boxMode === 'atoms' || boxMode === 'both')) {
         const ids: string[] = [];
-        for (const [id, mesh] of renderer.getAtomMeshes()) {
+        for (const [id, mesh] of renderer.getAtomTargets()) {
           _projected.copy(mesh.position).project(camera);
           if (_projected.z < -1 || _projected.z > 1) { continue; }
           const screenX = (_projected.x * 0.5 + 0.5) * rect.width;
@@ -831,10 +823,37 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
 
   canvas.addEventListener('pointerup', endDrag, { signal: controller.signal });
   canvas.addEventListener('pointerleave', endDrag, { signal: controller.signal });
-  canvas.addEventListener('pointercancel', endDrag, { signal: controller.signal });
+  const cancelDrag = (): void => {
+    if (interactionStore.isDragging || (interactionStore.rightDragMoved &&
+        ['move', 'rotate'].includes(interactionStore.rightDragType))) {
+      handlers.onEndDrag?.(true);
+    }
+    brushStroke = null;
+    hideBrushPreview();
+    pendingDrag = null;
+    boxSelect = null;
+    if (selectionBox) { selectionBox.style.display = 'none'; }
+    interactionStore.isDragging = false;
+    interactionStore.dragAtomId = null;
+    interactionStore.lastDragWorld = null;
+    interactionStore.dragPlaneNormal = null;
+    interactionStore.rightDragMoved = false;
+    interactionStore.rightDragType = 'none';
+    interactionStore.rightDragRotationBase = null;
+    interactionStore.rightDragRotationPivot = null;
+    interactionStore.rightDragLastDelta = null;
+    renderer.setControlsEnabled(true);
+    canvas.style.cursor = 'default';
+  };
+  canvas.addEventListener('pointercancel', cancelDrag, { signal: controller.signal });
 
   canvas.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
+      if (interactionStore.isDragging || interactionStore.rightDragMoved) {
+        cancelDrag();
+        event.preventDefault();
+        return;
+      }
       if (brushStroke) {
         brushStroke = null;
         hideBrushPreview();

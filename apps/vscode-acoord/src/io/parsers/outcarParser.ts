@@ -1,3 +1,4 @@
+import type { FrameIndex } from '../frameIndex.js';
 import { Structure } from '../../models/structure.js';
 import { Atom } from '../../models/atom.js';
 import { UnitCell } from '../../models/unitCell.js';
@@ -19,13 +20,13 @@ export class OUTCARParser extends StructureParser {
     return frames[frames.length - 1];
   }
 
-  parseTrajectory(content: string): Structure[] {
+  parseTrajectory(content: string, indexStore?: FrameIndex): Structure[] {
     const lines = content.split(/\r?\n/);
     const atomTypes = this.parseAtomTypes(lines);
     const counts = this.parseIonsPerType(lines);
     const expandedSymbols = expandElements(atomTypes, counts);
 
-    const frames: Structure[] = [];
+    const frames: Structure[] = indexStore?.frames ?? [];
     let currentLatticeVectors: number[][] | null = null;
 
     for (let i = 0; i < lines.length; i++) {
@@ -34,6 +35,12 @@ export class OUTCARParser extends StructureParser {
         continue;
       }
 
+      const energy = trimmed.match(/^free\s+energy\s+TOTEN\s*=\s*([+\-.\dEe]+)\s+eV/i);
+      if (energy && frames.length) {
+        const value = Number(energy[1]);
+        if (indexStore) { indexStore.setLastEnergy(value); }
+        else { frames[frames.length - 1].metadata.set('energyEv', value); }
+      }
       if (/direct lattice vectors/i.test(trimmed)) {
         const lattice = this.parseLatticeVectors(lines, i + 1);
         if (lattice) {
@@ -52,12 +59,10 @@ export class OUTCARParser extends StructureParser {
         continue;
       }
       i = block.nextIndex - 1;
-      frames.push(this.buildFrame(
-        block.positions,
-        expandedSymbols,
-        currentLatticeVectors,
-        frames.length + 1
-      ));
+      const cell = currentLatticeVectors;
+      const number = frames.length + 1;
+      const load = (): Structure => this.buildFrame(block.positions, expandedSymbols, cell, number);
+      if (indexStore) { indexStore.add(load); } else { frames.push(load()); }
     }
 
     if (frames.length === 0) {

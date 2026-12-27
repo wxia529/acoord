@@ -3,7 +3,7 @@ import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls
 import { getDisplayStore, getLightingStore } from '../state/provider.js';
 import type { Atom, Structure, UiHooks, UnitCellEdge } from '../types/wire.js';
 import { debounce } from '../utils/performance.js';
-import type { RendererHandlers } from './types.js';
+import type { AtomTarget, RendererHandlers } from './types.js';
 
 const MOUSE = THREE.MOUSE;
 
@@ -25,7 +25,8 @@ interface RendererState {
   renderer: THREE.WebGLRenderer | null;
   controls: TrackballControls | { update: () => void; enabled?: boolean; target?: THREE.Vector3; dispose?: () => void } | null;
   onCameraMoveCallbacks: (() => void)[];
-  /** Invisible per-atom meshes used only for raycasting and drag interaction. */
+  targets: Map<string, AtomTarget>;
+  /** Compatibility meshes are created only on explicit API access. */
   atomMeshes: Map<string, THREE.Mesh>;
   /** Instanced meshes that visually render atoms (one per radius group). */
   atomInstancedMeshes: THREE.InstancedMesh[];
@@ -99,6 +100,7 @@ const rendererState: RendererState = {
   renderer: null,
   controls: null,
   onCameraMoveCallbacks: [],
+  targets: new Map(),
   atomMeshes: new Map(),
   atomInstancedMeshes: [],
   atomInstanceIndex: new Map(),
@@ -180,10 +182,17 @@ function applySurfaceShininess(): void {
   }
 }
 
+function viewportSize(container: HTMLElement): { width: number; height: number } {
+  const rect = container.getBoundingClientRect();
+  // Legacy embeds provide only the outer container, including their sidebar.
+  const inset = container.id === 'canvas-wrap' ? 0 : 250;
+  return { width: Math.max(1, rect.width - inset), height: Math.max(1, rect.height) };
+}
+
 function getOrthoFrustum(width: number, height: number) {
   const aspect = width / height;
   const viewSize = Math.max(1, rendererState.orthoSize || 30);
-  const halfHeight = viewSize / 2;
+  const halfHeight = viewSize / (2 * Math.min(1, aspect));
   const halfWidth = halfHeight * aspect;
   return { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight };
 }
@@ -218,9 +227,6 @@ function applyControls(camera: THREE.Camera): void {
   };
   controls.addEventListener('change', () => {
     markDirty();
-    for (const cb of rendererState.onCameraMoveCallbacks) {
-      cb();
-    }
   });
   rendererState.controls = controls;
 }
@@ -232,11 +238,10 @@ export class StructureRenderer {
     rendererState.setError = this.handlers.setError;
     rendererState.setStatus = this.handlers.setStatus;
 
-    const container = document.getElementById('container');
+    const container = document.getElementById('canvas-wrap') ?? document.getElementById('container');
     if (!container) { this.handlers.setError('Container element not found.'); return; }
-    const rect = container.getBoundingClientRect();
-    const width = Math.max(1, rect.width - 250);
-    const height = Math.max(1, rect.height);
+    _container = container;
+    const { width, height } = viewportSize(container);
     this.handlers.setStatus('Canvas size: ' + Math.round(width) + 'x' + Math.round(height));
 
     const scene = new THREE.Scene();
@@ -249,7 +254,7 @@ export class StructureRenderer {
     rendererState.camera = camera;
 
     try {
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
       renderer.setSize(width, height);
       renderer.setPixelRatio(window.devicePixelRatio);
       renderer.setClearColor(0x222222, 1);
@@ -302,10 +307,14 @@ export class StructureRenderer {
     rendererState.mouse = new THREE.Vector2();
     rendererState.dragPlane = new THREE.Plane();
 
-    window.addEventListener('resize', _onResizeDebounced);
+    if (typeof ResizeObserver !== 'undefined') {
+      _resizeObserver?.disconnect();
+      _resizeObserver = new ResizeObserver(onResize);
+      _resizeObserver.observe(container);
+    } else {
+      window.addEventListener('resize', _onResizeDebounced);
+    }
     onResize();
-    requestAnimationFrame(() => onResize());
-    setTimeout(() => onResize(), 150);
     animate();
     markDirty();
 
@@ -347,6 +356,32 @@ export class StructureRenderer {
     return getCamera();
   }
 
+  getAtomTargets(): ReadonlyMap<string, AtomTarget> {
+    return rendererState.targets;
+  }
+
+  /** Closest visible sphere along the normalized camera ray, without triangle tests. */
+  pickAtom(raycaster: THREE.Raycaster): AtomTarget | undefined {
+    const { origin, direction } = raycaster.ray;
+    let closest = raycaster.far;
+    let hit: AtomTarget | undefined;
+    for (const target of rendererState.targets.values()) {
+      const x = target.position.x - origin.x;
+      const y = target.position.y - origin.y;
+      const z = target.position.z - origin.z;
+      const t = x * direction.x + y * direction.y + z * direction.z;
+      if (t + target.radius < raycaster.near || t - target.radius > closest) continue;
+      const chord = target.radius ** 2 - (x*x + y*y + z*z - t*t);
+      if (chord < 0) continue;
+      const distance = t - Math.sqrt(chord);
+      if (distance >= raycaster.near && distance <= closest) {
+        closest = distance;
+        hit = target;
+      }
+    }
+    return hit;
+  }
+
   getAtomMeshes(): Map<string, THREE.Mesh> {
     return getAtomMeshes();
   }
@@ -375,8 +410,29 @@ export class StructureRenderer {
     updateDisplaySettings();
   }
 
-  exportHighResolutionImage(options?: { scale?: number }): { dataUrl: string; width: number; height: number } | null {
+  exportHighResolutionImage(options?: { scale?: number; longEdge?: number; transparent?: boolean }): { dataUrl: string; width: number; height: number } | null {
     return exportHighResolutionImage(options);
+  }
+
+  /** Update one instance, or request a rebuild for non-instanced geometry. */
+  updateAtomSelection(id: string, color: string, selected: boolean): boolean {
+    const entry = rendererState.atomInstanceIndex.get(id);
+    const mesh = rendererState.targets.get(id);
+    if (!entry || !mesh) return false;
+    const { im, index } = entry;
+    const radius = selected ? 1.12 : 1;
+    const factor = radius / mesh.initialScale;
+    _uapMatrix.makeScale(factor, factor, factor).setPosition(mesh.position);
+    im.setMatrixAt(index, _uapMatrix);
+    mesh.radius = mesh.initialRadius * factor;
+    const legacy = rendererState.atomMeshes.get(id);
+    if (legacy) { legacy.scale.setScalar(mesh.radius); legacy.updateMatrixWorld(); }
+    im.setColorAt(index, _selectionColor.set(selected ? '#f6d55c' : color));
+    im.instanceMatrix.needsUpdate = true;
+    im.boundingSphere = null;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    markDirty();
+    return true;
   }
 
   updateAtomPosition(atomId: string, position: THREE.Vector3): void {
@@ -400,10 +456,10 @@ function animate(): void {
   rendererState.animationFrameId = requestAnimationFrame(animate);
   if (!rendererState.renderer || !rendererState.controls) return;
   rendererState.controls.update();
+  if (!rendererState.needsRender) return;
   for (const cb of rendererState.onCameraMoveCallbacks) {
     cb();
   }
-  if (!rendererState.needsRender) return;
   rendererState.needsRender = false;
   updateLightsForCamera();
   rendererState.renderer.render(rendererState.scene!, rendererState.camera!);
@@ -432,6 +488,7 @@ function updateLightsForCamera(): void {
 
 // Cached reference to the main container element — set on first onResize call.
 let _container: HTMLElement | null = null;
+let _resizeObserver: ResizeObserver | null = null;
 
 function onResize(): void {
   if (!rendererState.renderer || !rendererState.camera) return;
@@ -439,9 +496,8 @@ function onResize(): void {
     _container = document.getElementById('container');
   }
   if (!_container) return;
-  const rect = _container.getBoundingClientRect();
-  const width = Math.max(1, rect.width - 250);
-  const height = Math.max(1, rect.height);
+  const container = _container;
+  const { width, height } = viewportSize(container);
   if (rendererState.camera instanceof THREE.OrthographicCamera) {
     const frustum = getOrthoFrustum(width, height);
     rendererState.camera.left = frustum.left;
@@ -451,6 +507,8 @@ function onResize(): void {
     rendererState.camera.zoom = getDisplayStore().viewZoom || 1;
   } else if (rendererState.camera instanceof THREE.PerspectiveCamera) {
     rendererState.camera.aspect = width / height;
+    // Keep the short side in view when a split editor becomes portrait.
+    rendererState.camera.zoom = Math.min(1, rendererState.camera.aspect);
   }
   rendererState.camera.updateProjectionMatrix();
   rendererState.renderer.setSize(width, height);
@@ -506,6 +564,7 @@ function disposeObject3D(object: THREE.Object3D | null): void {
 
 function disposeInstancedMesh(im: THREE.InstancedMesh | null): void {
   if (!im) return;
+  im.dispose();
   if (im.geometry) im.geometry.dispose();
   disposeMaterial(im.material as THREE.Material | THREE.Material[]);
 }
@@ -580,6 +639,7 @@ function buildCylinderMatrix(from: THREE.Vector3, to: THREE.Vector3, target: THR
 }
 
 // Scratch objects for updateAtomPosition — avoids 4 allocations per drag event.
+const _selectionColor = new THREE.Color();
 const _uapMatrix = new THREE.Matrix4();
 const _uapPos    = new THREE.Vector3();
 const _uapQuat   = new THREE.Quaternion();
@@ -646,6 +706,7 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
     disposeObject3D(mesh);
   }
   rendererState.atomMeshes.clear();
+  rendererState.targets.clear();
   rendererState.atomInstanceIndex.clear();
 
   for (const im of rendererState.atomInstancedMeshes) {
@@ -719,15 +780,11 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
       const dummy = new THREE.Object3D();
       const _color = new THREE.Color();
 
-      // Shared low-poly sphere geometry for hit-testing all atoms
-      // Scale is applied per-mesh via mesh.scale.set()
-      const hitTestGeometry = new THREE.SphereGeometry(1, 6, 4);
-      const hitTestMaterial = new THREE.MeshBasicMaterial({ visible: false });
-
       for (const [radiusKey, atoms] of byRadius) {
-        // Shared geometry for this radius group (16-segment sphere is a good
-        // balance between quality and triangle count; was 32 before).
-        const geo = new THREE.SphereGeometry(radiusKey, 16, 12);
+        // Reduce vertex work for dense interactive views. PNG export uses full detail.
+        const geo = selectableAtoms.length >= 5000
+          ? new THREE.SphereGeometry(radiusKey, 8, 6)
+          : new THREE.SphereGeometry(radiusKey, 16, 12);
         // Use a single shared material; per-instance color is handled via
         // instanceColor buffer — MeshPhongMaterial supports it.
         const mat = new THREE.MeshPhongMaterial({
@@ -746,14 +803,10 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
           _color.set(isSelected ? '#f6d55c' : atom.color);
           im.setColorAt(i, _color);
 
-          // Invisible hit-test mesh: use shared geometry scaled to radius.
-          // This avoids creating a new geometry per atom (was O(n) allocations).
-          const hitMesh = new THREE.Mesh(hitTestGeometry, hitTestMaterial);
-          hitMesh.scale.set(radiusKey, radiusKey, radiusKey);
-          hitMesh.position.set(atom.position[0] * scale, atom.position[1] * scale, atom.position[2] * scale);
-          hitMesh.userData = { atomId: atom.id };
-          rendererState.scene!.add(hitMesh);
-          rendererState.atomMeshes.set(atom.id, hitMesh);
+          rendererState.targets.set(atom.id, {
+            id: atom.id, position: dummy.position.clone(), radius: radiusKey,
+            initialRadius: radiusKey, initialScale: isSelected ? 1.12 : 1,
+          });
           rendererState.atomInstanceIndex.set(atom.id, { im, index: i });
         }
 
@@ -808,7 +861,12 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
         shell.userData = { atomId: atom.id };
         rendererState.scene!.add(shell);
         rendererState.extraMeshes.push(shell);
-        rendererState.atomMeshes.set(atom.id, shell);
+        if (atom.selectable !== false) {
+          rendererState.targets.set(atom.id, {
+            id: atom.id, position: shell.position, radius: sphereRadius,
+            initialRadius: sphereRadius, initialScale: 1,
+          });
+        }
       }
     }
   }
@@ -927,7 +985,7 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
             fixedEnd: half.fixedEnd,
           };
           // Register under ownAtomId (the non-midpoint end of this half).
-          if (rendererState.atomMeshes.has(half.ownAtomId)) {
+          if (rendererState.targets.has(half.ownAtomId)) {
             if (!rendererState.bondHalfIndex.has(half.ownAtomId)) {
               rendererState.bondHalfIndex.set(half.ownAtomId, []);
             }
@@ -938,7 +996,7 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
           // For periodic stubs, fixedEnd is set (the midpoint is a fixed boundary
           // point, not derived from otherAtom's position), so skip this registration
           // to prevent wrong updates when the far atom moves.
-          if (!half.fixedEnd && rendererState.atomMeshes.has(half.otherAtomId)) {
+          if (!half.fixedEnd && rendererState.targets.has(half.otherAtomId)) {
             if (!rendererState.bondHalfIndex.has(half.otherAtomId)) {
               rendererState.bondHalfIndex.set(half.otherAtomId, []);
             }
@@ -1044,10 +1102,12 @@ function renderStructure(data: Structure, uiHooks?: Partial<UiHooks>, options?: 
 }
 
 function fitCamera(): void {
-  if (rendererState.atomMeshes.size === 0) return;
+  if (rendererState.targets.size === 0) return;
   const box = new THREE.Box3();
-  for (const mesh of rendererState.atomMeshes.values()) {
-    box.expandByObject(mesh);
+  const point = new THREE.Vector3();
+  for (const { position, radius } of rendererState.targets.values()) {
+    box.expandByPoint(point.copy(position).addScalar(radius));
+    box.expandByPoint(point.copy(position).addScalar(-radius));
   }
   const size = box.getSize(new THREE.Vector3());
   const maxDim = Math.max(size.x, size.y, size.z);
@@ -1056,7 +1116,7 @@ function fitCamera(): void {
   if (rendererState.camera instanceof THREE.OrthographicCamera) {
     const cam = rendererState.camera;
     const targetSize = Math.max(maxDim * 1.2, 1);
-    rendererState.orthoSize = targetSize / (getDisplayStore().viewZoom || 1);
+    rendererState.orthoSize = targetSize;
     const cameraDistance = Math.max(targetSize * 2, 20);
     cam.position.set(center.x, center.y, center.z + cameraDistance);
     cam.near = Math.max(0.1, cameraDistance / 100);
@@ -1065,8 +1125,9 @@ function fitCamera(): void {
   } else {
     const cam = rendererState.camera as THREE.PerspectiveCamera;
     const fov = cam.fov * (Math.PI / 180);
-    const cameraDistance = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 0.6 / getDisplayStore().viewZoom;
-    cam.position.set(center.x, center.y, center.z + cameraDistance * 1.2);
+    const halfSpan = Math.max(size.x, size.y) / 2;
+    const cameraDistance = size.z / 2 + 1.15 * halfSpan / (Math.tan(fov / 2) * (getDisplayStore().viewZoom || 1));
+    cam.position.set(center.x, center.y, center.z + cameraDistance);
     cam.near = Math.max(0.1, cameraDistance / 100);
     cam.far = Math.max(1000, cameraDistance * 10);
     cam.updateProjectionMatrix();
@@ -1119,11 +1180,9 @@ function setProjectionMode(mode: string): void {
   if (rendererState.projectionMode === nextMode) return;
   if (!rendererState.renderer || !rendererState.camera) return;
 
-  const container = document.getElementById('container');
+  const container = _container;
   if (!container) return;
-  const rect = container.getBoundingClientRect();
-  const width = Math.max(1, rect.width - 250);
-  const height = Math.max(1, rect.height);
+  const { width, height } = viewportSize(container);
   const oldCamera = rendererState.camera;
   const ctrl = rendererState.controls as TrackballControls | null;
   const previousTarget = ctrl && ctrl.target ? ctrl.target.clone() : null;
@@ -1148,7 +1207,22 @@ function setProjectionMode(mode: string): void {
 function getRaycaster(): THREE.Raycaster { return rendererState.raycaster!; }
 function getMouse(): THREE.Vector2 { return rendererState.mouse!; }
 function getCamera(): THREE.Camera { return rendererState.camera!; }
-function getAtomMeshes(): Map<string, THREE.Mesh> { return rendererState.atomMeshes; }
+function getAtomMeshes(): Map<string, THREE.Mesh> {
+  const { atomMeshes, targets } = rendererState;
+  if (targets.size && !atomMeshes.size) {
+    const geometry = new THREE.SphereGeometry(1, 6, 4);
+    const material = new THREE.MeshBasicMaterial({ visible: false });
+    for (const target of targets.values()) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.atomId = target.id;
+      mesh.scale.setScalar(target.radius);
+      mesh.position.copy(target.position);
+      mesh.updateMatrixWorld();
+      atomMeshes.set(target.id, mesh);
+    }
+  }
+  return atomMeshes;
+}
 function getBondMeshes(): THREE.Mesh[] { return rendererState.bondMeshes; }
 function getDragPlane(): THREE.Plane { return rendererState.dragPlane!; }
 
@@ -1219,18 +1293,22 @@ function updateDisplaySettings(): void {
   markDirty();
 }
 
-function exportHighResolutionImage(options?: { scale?: number }): { dataUrl: string; width: number; height: number } | null {
+function exportHighResolutionImage(options?: { scale?: number; longEdge?: number; transparent?: boolean }): { dataUrl: string; width: number; height: number } | null {
   if (!rendererState.renderer || !rendererState.camera || !rendererState.scene) return null;
 
   const renderer = rendererState.renderer;
   const camera = rendererState.camera;
   const scene = rendererState.scene;
   const requestedScale = options && Number.isFinite(Number(options.scale)) ? Number(options.scale) : 4;
-  const scale = Math.max(1, requestedScale);
+  const background = scene.background;
+  const clearAlpha = renderer.getClearAlpha();
 
   const originalSize = renderer.getSize(new THREE.Vector2());
   const originalWidth = Math.max(1, Math.round(originalSize.x));
   const originalHeight = Math.max(1, Math.round(originalSize.y));
+  const scale = options?.longEdge && Number.isFinite(options.longEdge) && options.longEdge > 0
+    ? options.longEdge / Math.max(originalWidth, originalHeight)
+    : Math.max(1, requestedScale);
   const originalPixelRatio = renderer.getPixelRatio();
   const perspectiveAspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : null;
   const orthoFrustum = camera instanceof THREE.OrthographicCamera ? {
@@ -1249,7 +1327,19 @@ function exportHighResolutionImage(options?: { scale?: number }): { dataUrl: str
   const targetWidth = Math.max(1, Math.floor(targetWidthRaw * limitScale));
   const targetHeight = Math.max(1, Math.floor(targetHeightRaw * limitScale));
 
+  const originals = new Map<THREE.InstancedMesh, THREE.SphereGeometry>();
   try {
+    for (const mesh of rendererState.atomInstancedMeshes) {
+      const geometry = mesh.geometry;
+      if (geometry instanceof THREE.SphereGeometry && geometry.parameters.widthSegments < 16) {
+        originals.set(mesh, geometry);
+        mesh.geometry = new THREE.SphereGeometry(geometry.parameters.radius, 16, 12);
+      }
+    }
+    if (options?.transparent) {
+      scene.background = null;
+      renderer.setClearAlpha(0);
+    }
     renderer.setPixelRatio(1);
     renderer.setSize(targetWidth, targetHeight, false);
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -1269,6 +1359,12 @@ function exportHighResolutionImage(options?: { scale?: number }): { dataUrl: str
       height: targetHeight,
     };
   } finally {
+    for (const [mesh, geometry] of originals) {
+      mesh.geometry.dispose();
+      mesh.geometry = geometry;
+    }
+    scene.background = background;
+    renderer.setClearAlpha(clearAlpha);
     renderer.setPixelRatio(originalPixelRatio);
     renderer.setSize(originalWidth, originalHeight, false);
     if (camera instanceof THREE.PerspectiveCamera && perspectiveAspect !== null) {
@@ -1285,10 +1381,11 @@ function exportHighResolutionImage(options?: { scale?: number }): { dataUrl: str
 }
 
 function updateAtomPosition(atomId: string, position: THREE.Vector3): void {
-  // Update hit-test mesh position (used for raycasting and box-select).
+  rendererState.targets.get(atomId)?.position.copy(position);
   const hitMesh = rendererState.atomMeshes.get(atomId);
   if (hitMesh) {
     hitMesh.position.copy(position);
+    hitMesh.updateMatrixWorld();
   }
   // Update the corresponding instance in the InstancedMesh so the visual moves too.
   const entry = rendererState.atomInstanceIndex.get(atomId);
@@ -1301,6 +1398,7 @@ function updateAtomPosition(atomId: string, position: THREE.Vector3): void {
     _uapMatrix.compose(_uapPos, _uapQuat, _uapSca);
     im.setMatrixAt(index, _uapMatrix);
     im.instanceMatrix.needsUpdate = true;
+    im.boundingSphere = null;
   }
 
   // Incrementally update all bond half-cylinders that have this atom as an
@@ -1319,7 +1417,7 @@ function updateAtomPosition(atomId: string, position: THREE.Vector3): void {
       // For the other atom, read its current hit-mesh position.
       const posA = he.atomId1 === atomId
         ? position
-        : rendererState.atomMeshes.get(he.atomId1)?.position;
+        : rendererState.targets.get(he.atomId1)?.position;
 
       if (!posA) continue;
 
@@ -1342,7 +1440,7 @@ function updateAtomPosition(atomId: string, position: THREE.Vector3): void {
         // Ordinary bond: recompute midpoint from both live atom positions.
         const posB = he.atomId2 === atomId
           ? position
-          : rendererState.atomMeshes.get(he.atomId2)?.position;
+          : rendererState.targets.get(he.atomId2)?.position;
         if (!posB) continue;
         // midpoint between the two full atom endpoints — use scratch to avoid allocation.
         _uapMid.addVectors(posA, posB).multiplyScalar(0.5);
@@ -1356,6 +1454,7 @@ function updateAtomPosition(atomId: string, position: THREE.Vector3): void {
     }
 
     for (const im of dirtyIMs) {
+      im.boundingSphere = null;
       im.instanceMatrix.needsUpdate = true;
     }
   }
@@ -1416,6 +1515,9 @@ function dispose(): void {
     cancelAnimationFrame(rendererState.animationFrameId);
     rendererState.animationFrameId = null;
   }
+  _resizeObserver?.disconnect();
+  _resizeObserver = null;
+  _container = null;
   window.removeEventListener('resize', _onResizeDebounced);
   if (rendererState.statusInterval) {
     clearInterval(rendererState.statusInterval);
@@ -1426,6 +1528,7 @@ function dispose(): void {
     disposeObject3D(mesh);
   }
   rendererState.atomMeshes.clear();
+  rendererState.targets.clear();
   rendererState.atomInstanceIndex.clear();
 
   for (const im of rendererState.atomInstancedMeshes) {
@@ -1472,6 +1575,7 @@ function dispose(): void {
     ctrl.dispose();
   }
   rendererState.controls = null;
+  rendererState.onCameraMoveCallbacks.length = 0;
 
   if (rendererState.renderer) {
     rendererState.renderer.dispose();

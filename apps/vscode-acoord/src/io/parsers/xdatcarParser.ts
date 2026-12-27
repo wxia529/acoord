@@ -1,3 +1,4 @@
+import type { FrameIndex } from '../frameIndex.js';
 import { Structure } from '../../models/structure.js';
 import { Atom } from '../../models/atom.js';
 import { UnitCell } from '../../models/unitCell.js';
@@ -29,9 +30,9 @@ export class XDATCARParser extends StructureParser {
     return frames[frames.length - 1];
   }
 
-  parseTrajectory(content: string): Structure[] {
+  parseTrajectory(content: string, indexStore?: FrameIndex): Structure[] {
     const lines = content.split(/\r?\n/);
-    const frames: Structure[] = [];
+    const frames: Structure[] = indexStore?.frames ?? [];
 
     let index = 0;
     let header = this.tryParseHeader(lines, index);
@@ -56,16 +57,27 @@ export class XDATCARParser extends StructureParser {
         if (maybeHeader) {
           header = maybeHeader;
           index = maybeHeader.nextIndex;
+          if (!lines.slice(index, index + header.totalAtoms + 1).some(row => row.trim())) {
+            throw new Error(`XDATCARParser line ${index + 1}: missing coordinate block`);
+          }
           continue;
         }
       }
 
       const block = this.parseCoordinateBlock(lines, index, header.totalAtoms);
-      if (!block || block.rows.length === 0) {
-        break;
+      if (!block || block.rows.length !== header.totalAtoms) {
+        throw new Error(`XDATCARParser line ${index + 1}: incomplete coordinate block`);
       }
       index = block.nextIndex;
-      frames.push(this.buildFrame(header, block.rows, frames.length + 1));
+      const current = header;
+      const number = frames.length + 1;
+      if (indexStore) {
+        const coordinates = Float64Array.from(block.rows.flat());
+        indexStore.add(() => this.buildFrame(current, Array.from({ length: current.totalAtoms },
+          (_, i) => Array.from(coordinates.subarray(i * 3, i * 3 + 3))), number));
+      } else {
+        frames.push(this.buildFrame(current, block.rows, number));
+      }
     }
 
     if (frames.length === 0) {
@@ -112,16 +124,24 @@ export class XDATCARParser extends StructureParser {
     for (const vec of headerVectors) {
       lines.push(formatCoordinateTriplet(vec));
     }
-    lines.push(elementOrder.join(' '));
-    lines.push(
-      elementOrder.map((element) => groupedIndices.get(element)?.length ?? 0).join(' ')
-    );
-    lines.push('Direct');
+    const species = elementOrder.join(' ');
+    const counts = elementOrder.map(element => groupedIndices.get(element)?.length ?? 0).join(' ');
+    lines.push(species, counts);
+    let previousVectors = headerVectors;
 
     for (let frameIndex = 0; frameIndex < structures.length; frameIndex++) {
       const frame = structures[frameIndex];
       if (frame.atoms.length !== first.atoms.length) {
         throw new Error('XDATCAR export requires consistent atom counts across frames');
+      }
+      if (!!frame.unitCell !== !!first.unitCell) {
+        throw new Error('XDATCAR cannot mix frames with and without unit cells.');
+      }
+      const vectors = frame.unitCell?.getLatticeVectors() ?? headerVectors;
+      if (vectors.some((row, i) => row.some((v, j) => v !== previousVectors[i][j]))) {
+        // A new VASP header applies until the next cell change.
+        lines.push(label, '1.0', ...vectors.map(row => formatCoordinateTriplet(row)), species, counts);
+        previousVectors = vectors;
       }
       lines.push(`Direct configuration=${(frameIndex + 1).toString().padStart(6, ' ')}`);
       const frameCell = frame.unitCell || first.unitCell || null;

@@ -13,7 +13,10 @@ export class UndoManager {
   private readonly maxAtoms: number;
   private warnedAboutSize = false;
 
-  constructor(maxDepth: number = 100, maxAtoms: number = MAX_ATOMS_FOR_UNDO) {
+  private readonly frameIndices = new WeakMap<Structure, number>();
+
+  constructor(maxDepth: number = 100, maxAtoms: number = MAX_ATOMS_FOR_UNDO,
+    private readonly trajectory?: TrajectoryManager) {
     this.maxDepth = maxDepth;
     this.maxAtoms = maxAtoms;
   }
@@ -57,15 +60,25 @@ export class UndoManager {
     return true;
   }
 
+  private snapshot(structure: Structure): Structure {
+    const copy = structure.clone();
+    if (this.trajectory) { this.frameIndices.set(copy, this.trajectory.activeIndex); }
+    return copy;
+  }
+
   push(structure: Structure): void {
+    this.recordUndo(structure);
+    this.redoStack.length = 0;
+  }
+
+  private recordUndo(structure: Structure): void {
     if (!this.canAffordUndo(structure)) {
       return;
     }
-    this.undoStack.push(structure.clone());
+    this.undoStack.push(this.snapshot(structure));
     if (this.undoStack.length > this.maxDepth) {
       this.undoStack.shift();
     }
-    this.redoStack.length = 0;
   }
 
   pop(): Structure | null {
@@ -80,7 +93,7 @@ export class UndoManager {
     if (!this.canAffordUndo(structure)) {
       return;
     }
-    this.redoStack.push(structure.clone());
+    this.redoStack.push(this.snapshot(structure));
     if (this.redoStack.length > this.maxDepth) {
       this.redoStack.shift();
     }
@@ -132,12 +145,13 @@ export class UndoManager {
     if (this.isEmpty) {
       return false;
     }
-    const current = traj.activeStructure;
     const previous = this.pop();
     if (!previous) {
       return false;
     }
-    this.pushToRedo(current);
+    const index = this.frameIndices.get(previous);
+    if (index !== undefined) { traj.setActiveIndex(index); }
+    this.pushToRedo(traj.activeStructure);
     traj.updateActiveFrame(previous);
     renderer.setStructure(previous);
     renderer.setShowUnitCell(!!previous.unitCell);
@@ -157,12 +171,13 @@ export class UndoManager {
     if (!this.canRedo) {
       return false;
     }
-    const current = traj.activeStructure;
     const next = this.redo();
     if (!next) {
       return false;
     }
-    this.push(current);
+    const index = this.frameIndices.get(next);
+    if (index !== undefined) { traj.setActiveIndex(index); }
+    this.recordUndo(traj.activeStructure);
     traj.updateActiveFrame(next);
     renderer.setStructure(next);
     renderer.setShowUnitCell(!!next.unitCell);

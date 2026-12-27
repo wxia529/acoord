@@ -23,6 +23,13 @@ export class CastepParser extends StructureParser {
     let currentSpecies: string[] = [];
     let currentPositions: [number, number, number][] = [];
 
+    let energyEv: number | undefined;
+    const appendFrame = (): void => {
+      const frame = this.buildFrame(currentSpecies, currentPositions, currentLattice, frames.length + 1);
+      if (energyEv !== undefined) { frame.metadata.set('energyEv', energyEv); }
+      frames.push(frame);
+      energyEv = undefined;
+    };
     const iterationMarkers = [
       'BFGS: starting iteration',
       'BFGS: improving iteration',
@@ -33,6 +40,8 @@ export class CastepParser extends StructureParser {
       const line = lines[i];
       const trimmed = line.trim();
 
+      const energy = trimmed.match(/^Final energy,\s*E\s*=\s*([+\-.\dEe]+)\s+eV/i);
+      if (energy && currentPositions.length) { energyEv = Number(energy[1]); }
       if (trimmed.includes('Unit Cell') && this.isBlockHeader(line)) {
         const lattice = this.parseUnitCell(lines, i);
         if (lattice) {
@@ -49,6 +58,7 @@ export class CastepParser extends StructureParser {
       if (trimmed.includes('Fractional coordinates of atoms')) {
         const parsed = this.parseFractionalCoordinates(lines, i, currentLattice);
         if (parsed) {
+          energyEv = undefined;
           currentSpecies = parsed.species;
           currentPositions = parsed.positions;
           i = parsed.nextIndex - 1;
@@ -58,7 +68,7 @@ export class CastepParser extends StructureParser {
 
       if (iterationMarkers.some((m) => trimmed.includes(m))) {
         if (currentSpecies.length > 0 && currentPositions.length > 0) {
-          frames.push(this.buildFrame(currentSpecies, currentPositions, currentLattice, frames.length + 1));
+          appendFrame();
         }
         currentSpecies = [];
         currentPositions = [];
@@ -67,7 +77,7 @@ export class CastepParser extends StructureParser {
     }
 
     if (currentSpecies.length > 0 && currentPositions.length > 0) {
-      frames.push(this.buildFrame(currentSpecies, currentPositions, currentLattice, frames.length + 1));
+      appendFrame();
     }
 
     if (frames.length === 0) {

@@ -20,7 +20,7 @@ export class StructureDocumentManager {
   static async load(uri: vscode.Uri): Promise<Structure[]> {
     const raw = await vscode.workspace.fs.readFile(uri);
     const content = new TextDecoder().decode(raw);
-    return FileManager.loadStructures(uri.fsPath, content);
+    return FileManager.loadEditorFrames(uri.fsPath, content);
   }
 
   /**
@@ -38,18 +38,7 @@ export class StructureDocumentManager {
         `Cannot save to read-only format (${ext}). Use "Save As..." to export to a different format.`
       );
     }
-    const format = FileManager.resolveFormat(fsPath, 'xyz');
-    if (format === 'xyz' && frames.length > 1) {
-      for (const frame of frames) {
-        FileManager.ensureStructureName(frame, fsPath);
-      }
-    } else {
-      FileManager.ensureStructureName(structure, fsPath);
-    }
-    const content =
-      format === 'xyz' && frames.length > 1
-        ? FileManager.saveStructures(frames, format)
-        : FileManager.saveStructure(structure, format);
+    const content = FileManager.serializeDocument(fsPath, structure, frames);
     await vscode.workspace.fs.writeFile(
       vscode.Uri.file(fsPath),
       new TextEncoder().encode(content)
@@ -77,24 +66,23 @@ export class StructureDocumentManager {
       );
     }
     const resolvedFormat = FileManager.resolveFormat(format, 'xyz');
-    const isMultiFrame =
-      (resolvedFormat === 'xyz' || resolvedFormat === 'xdatcar') && exportFrames.length > 1;
-
-    if (isMultiFrame) {
-      for (const frame of exportFrames) {
-        FileManager.ensureStructureName(frame, destination.fsPath);
-      }
-    }
-    FileManager.ensureStructureName(exportFrames[0], destination.fsPath);
-
-    const content = isMultiFrame
-      ? FileManager.saveStructures(exportFrames, resolvedFormat)
-      : FileManager.saveStructure(exportFrames[0], resolvedFormat, options);
+    if (!await this.confirmExport(exportFrames, resolvedFormat)) { throw new Error('Save As cancelled.'); }
+    const content = FileManager.saveStructures(exportFrames, resolvedFormat, options);
 
     await vscode.workspace.fs.writeFile(
       destination,
       new TextEncoder().encode(content)
     );
+  }
+
+  /** Warn before writing a representation that omits source properties. */
+  static async confirmExport(frames: Structure[], format: string): Promise<boolean> {
+    const losses = FileManager.exportWarnings(frames, format);
+    if (!losses.length) { return true; }
+    return await vscode.window.showWarningMessage(
+      `Export to ${format.toUpperCase()} may lose information`,
+      { modal: true, detail: losses.map(item => '• ' + item).join('\n') }, 'Export'
+    ) === 'Export';
   }
 
   /** Ask which coordinate representation to use for a QE input export. */

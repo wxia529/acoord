@@ -1,6 +1,6 @@
 {
   "name": "acoord-3d",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Atomic structure 3D rendering engine powered by Three.js",
   "type": "module",
   "main": "./dist/index.js",

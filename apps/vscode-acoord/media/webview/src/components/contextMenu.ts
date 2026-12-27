@@ -1009,25 +1009,17 @@ export function showContextMenuAt(
   mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(mouse, camera);
 
-  const meshes = Array.from(renderer.getAtomMeshes().values());
   const bondMeshes = renderer.getBondMeshes ? renderer.getBondMeshes() : [];
 
-  const atomHits = meshes.length > 0 ? raycaster.intersectObjects(meshes) : [];
-  if (atomHits.length > 0) {
-    const hit = atomHits[0];
-    const atomId = hit.object.userData && (hit.object.userData as Record<string, unknown>).atomId as string | undefined;
-    if (atomId) {
-      let selectedIds = selectionStore.selectedAtomIds;
-      if (!selectedIds.includes(atomId)) {
-        selectedIds = [atomId];
-      }
-      showContextMenu({
-        x: clientX,
-        y: clientY,
-        items: createAtomContextMenu(selectedIds, handlers),
-      });
-      return;
-    }
+  const atomId = renderer.pickAtom(raycaster)?.id;
+  if (atomId) {
+    const ids = selectionStore.selectedAtomIds;
+    showContextMenu({
+      x: clientX,
+      y: clientY,
+      items: createAtomContextMenu(ids.includes(atomId) ? ids : [atomId], handlers),
+    });
+    return;
   }
 
   if (bondMeshes.length > 0) {

@@ -227,3 +227,17 @@ describe('MessageRouter – dispatch contract', () => {
     });
   });
 });
+
+describe('selection patch dispatch', () => {
+  it('delivers selected ids without a full structure', async () => {
+    const router = new MinimalRouter();
+    const patch: import('../../../shared/protocol.js').ExtensionToWebviewMessage = {
+      command: 'selectionChanged', selectedAtomIds: ['atom_test'], selectedBondKeys: [],
+    };
+    let received: unknown;
+    router.register('selectionChanged', message => { received = message; return true; });
+    expect(await router.route(patch)).to.equal(true);
+    expect(received).to.deep.equal(patch);
+    expect(received).not.to.have.property('data');
+  });
+});

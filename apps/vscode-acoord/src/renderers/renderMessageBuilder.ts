@@ -151,16 +151,18 @@ export class RenderMessageBuilder {
   /**
    * Get message for webview to render
    */
-  getRenderMessage(): RenderMessage {
+  getRenderMessage(compact = false): RenderMessage {
     const baseAtoms = this.getAtomGeometry();
     const baseBonds = this.getBondGeometry();
+    const reuse = compact && this.getEffectiveSupercell().every(n => n === 1);
     return {
       command: 'render',
+      ...(reuse ? { reuseBaseGeometry: true } : {}),
       data: {
         atoms: baseAtoms,
         bonds: baseBonds,
-        renderAtoms: this.getRenderAtomGeometry(baseAtoms),
-        renderBonds: this.getRenderBondGeometry(baseBonds),
+        renderAtoms: reuse ? [] : this.getRenderAtomGeometry(baseAtoms),
+        renderBonds: reuse ? [] : this.getRenderBondGeometry(baseBonds),
         unitCell: this.state.showUnitCell
           ? this.getUnitCellGeometry()
           : null,

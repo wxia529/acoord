@@ -1,3 +1,4 @@
+import type { FrameIndex } from '../frameIndex.js';
 import { Structure } from '../../models/structure.js';
 import { Atom } from '../../models/atom.js';
 import { UnitCell } from '../../models/unitCell.js';
@@ -23,7 +24,35 @@ export class XYZParser extends StructureParser {
     return frames[0];
   }
 
-  parseTrajectory(content: string): Structure[] {
+  parseTrajectory(content: string, indexStore?: FrameIndex): Structure[] {
+    if (indexStore) {
+      let start = 0;
+      const next = (): string => {
+        const end = content.indexOf('\n', start);
+        const line = content.slice(start, end < 0 ? content.length : end).trim();
+        start = end < 0 ? content.length : end + 1;
+        return line;
+      };
+      while (start < content.length) {
+        const offset = start;
+        const row = next();
+        if (!row) { continue; }
+        const count = Number.parseInt(row, 10);
+        if (!Number.isSafeInteger(count) || count < 0 || start >= content.length) {
+          throw new Error(`XYZParser: invalid frame at offset ${offset}`);
+        }
+        const comment = next();
+        for (let i = 0; i < count; i++) {
+          if (start >= content.length) { throw new Error(`XYZParser: expected ${count} atom rows`); }
+          const end = content.indexOf('\n', start);
+          start = end < 0 ? content.length : end + 1;
+        }
+        const stop = start;
+        indexStore.add(() => this.parse(content.slice(offset, stop)), this.readEnergy(comment));
+      }
+      if (!indexStore.frames.length) { throw new Error('XYZParser: no frames'); }
+      return indexStore.frames;
+    }
     const lines = content.split(/\r?\n/);
     const frames: Structure[] = [];
     let i = 0;
@@ -38,17 +67,16 @@ export class XYZParser extends StructureParser {
 
       const atomCount = parseInt(lines[i].trim(), 10);
       if (!Number.isFinite(atomCount) || atomCount < 0) {
-        if (frames.length === 0) {
-          throw new Error('Invalid XYZ format: first line must be atom count');
-        }
-        break;
+        throw new Error(`XYZParser line ${i + 1}: expected atom count`);
       }
       if (i + 1 >= lines.length) {
-        break;
+        throw new Error(`XYZParser line ${i + 2}: missing comment line`);
       }
 
       const comment = lines[i + 1] || '';
       const structure = new Structure(comment || '');
+      const energy = this.readEnergy(comment);
+      if (energy !== undefined) { structure.metadata.set('energyEv', energy); }
       const latticeVectors = this.parseLatticeFromComment(comment);
       if (latticeVectors) {
         structure.isCrystal = true;
@@ -61,7 +89,6 @@ export class XYZParser extends StructureParser {
       const frameEnd = i + 2 + atomCount;
       const frameContent = lines.slice(frameStart, Math.min(frameEnd, lines.length)).join('\n');
       structure.metadata.set('xyzRawContent', frameContent);
-      structure.metadata.set('xyzFullContent', content);
 
       const properties = this.parsePropertiesFromComment(comment);
       const speciesIndex = properties?.speciesIndex ?? 0;
@@ -93,6 +120,12 @@ export class XYZParser extends StructureParser {
         }));
       }
 
+      if (structure.atoms.length !== atomCount) {
+        throw new Error(`XYZParser line ${start + 1}: expected ${atomCount} valid atom rows`);
+      }
+      if (lines.slice(start, end).some(line => line.trim().split(/\s+/).length > 4)) {
+        structure.metadata.set('xyzColumnIds', structure.atoms.map(atom => atom.id));
+      }
       frames.push(structure);
       i = start + atomCount;
     }
@@ -102,6 +135,14 @@ export class XYZParser extends StructureParser {
     }
 
     return frames;
+  }
+
+  private readEnergy(comment: string): number | undefined {
+    const energy = comment.match(/(?:^|\s)energy(?:_ev)?\s*=\s*([+\-.\dEe]+)(?:\s+eV)?(?=\s|$)/i);
+    if (energy && !/\b(?:Ry|Ha|Hartree)\b/i.test(comment)) {
+      return Number(energy[1]);
+    }
+    return undefined;
   }
 
   serialize(structure: Structure): string {
@@ -164,19 +205,40 @@ export class XYZParser extends StructureParser {
     // Line 0: atom count (update to current atom count)
     resultLines.push(structure.atoms.length.toString());
     
-    // Line 1: comment (keep original)
-    if (lines.length > 1) {
-      resultLines.push(lines[1]);
+    let comment = lines[1] ?? '';
+    const properties = this.parsePropertiesFromComment(comment);
+    const ids = structure.metadata.get('xyzColumnIds');
+    if (Array.isArray(ids) && (ids.length !== structure.atoms.length ||
+        structure.atoms.some((atom, index) => ids[index] !== atom.id))) {
+      throw new Error('XYZ: cannot safely match extra columns after adding, deleting or reordering atoms.');
     }
-    
-    // Write new coordinates
-    for (const atom of structure.atoms) {
-      resultLines.push(
-        `${atom.element.padEnd(4)}  ${formatCoordinateTriplet([atom.x, atom.y, atom.z])}`
-      );
+    const lattice = this.parseLatticeFromComment(comment);
+    if (structure.unitCell && (!lattice ||
+        !this.sameCell(this.unitCellFromLattice(lattice), structure.unitCell))) {
+      const field = `Lattice="${structure.unitCell.getLatticeVectors().flat().join(' ')}"`;
+      comment = lattice ? comment.replace(/Lattice\s*=\s*"[^"]+"/i, field) : `${comment} ${field}`.trim();
+    } else if (lattice && !structure.unitCell) {
+      comment = comment.replace(/Lattice\s*=\s*"[^"]+"/i, '').replace(/pbc\s*=\s*"[^"]+"/i, '').trim();
     }
+    resultLines.push(comment);
+    structure.atoms.forEach((atom, index) => {
+      const xyz = formatCoordinateTriplet([atom.x, atom.y, atom.z]);
+      if (properties || Array.isArray(ids)) {
+        const fields = lines[index + 2]?.trim().split(/\s+/) ?? [];
+        fields[properties?.speciesIndex ?? 0] = atom.element;
+        fields.splice(properties?.positionIndex ?? 1, 3, ...xyz.trim().split(/\s+/));
+        resultLines.push(fields.join(' '));
+      } else {
+        resultLines.push(`${atom.element.padEnd(4)}  ${xyz}`);
+      }
+    });
 
     return resultLines.join('\n');
+  }
+
+  private sameCell(a: UnitCell, b: UnitCell): boolean {
+    const other = b.getLatticeVectors().flat();
+    return a.getLatticeVectors().flat().every((value, i) => Math.abs(value - other[i]) < 1e-10);
   }
 
   private parseLatticeFromComment(comment: string): number[][] | null {

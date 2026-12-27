@@ -102,7 +102,7 @@ export class BondService {
     
     this.trajectoryManager.activeBondScheme = null;
     
-    for (const frame of this.trajectoryManager.frames) {
+    for (const frame of this.trajectoryManager.residentFrames) {
       frame.clearBonds();
     }
     

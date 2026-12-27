@@ -11,7 +11,17 @@ export interface UiHooks {
   updateAtomList: (atoms: Atom[], selectedIds: string[], selectedId: string | null) => void;
 }
 
+export interface AtomTarget {
+  id: string;
+  position: THREE.Vector3;
+  radius: number;
+  initialRadius: number;
+  initialScale: number;
+}
+
 export interface RendererApi {
+  getAtomTargets(): ReadonlyMap<string, AtomTarget>;
+  pickAtom(raycaster: THREE.Raycaster): AtomTarget | undefined;
   init(canvas: HTMLCanvasElement): void;
   renderStructure(structure: Structure, hooks?: Partial<UiHooks>, options?: { fitCamera?: boolean }): void;
   fitCamera(): void;
@@ -28,7 +38,8 @@ export interface RendererApi {
   addOnCameraMove(callback: () => void): void;
   updateLighting(): void;
   updateDisplaySettings(): void;
-  exportHighResolutionImage(options?: { scale?: number }): { dataUrl: string; width: number; height: number } | null;
+  exportHighResolutionImage(options?: { scale?: number; longEdge?: number; transparent?: boolean }): { dataUrl: string; width: number; height: number } | null;
+  updateAtomSelection(id: string, color: string, selected: boolean): boolean;
   updateAtomPosition(atomId: string, position: THREE.Vector3): void;
   markDirty(): void;
   rotateCameraBy(axis: string, angleDeg: number): void;

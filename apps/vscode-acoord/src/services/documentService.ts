@@ -27,20 +27,7 @@ export class DocumentService {
     trajectoryFrames: Structure[],
     traj: TrajectoryManager
   ): Promise<void> {
-    const formatOptions = [
-      { id: 'xyz', label: 'XYZ (.xyz)' },
-      { id: 'cif', label: 'CIF (.cif)' },
-      { id: 'xdatcar', label: 'XDATCAR (.xdatcar)' },
-      { id: 'poscar', label: 'VASP POSCAR / .vasp' },
-      { id: 'cell', label: 'CASTEP cell (.cell)' },
-      { id: 'pdb', label: 'PDB (.pdb)' },
-      { id: 'gjf', label: 'Gaussian input (.gjf)' },
-      { id: 'inp', label: 'ORCA input (.inp)' },
-      { id: 'in', label: 'QE input (.in)' },
-      { id: 'stru', label: 'ABACUS STRU' },
-      { id: 'fdf', label: 'SIESTA fdf (.fdf)' },
-      { id: 'dat', label: 'OpenMX input (.dat)' },
-    ];
+    const formatOptions = FileManager.getExportOptions();
 
     const selected = await vscode.window.showQuickPick(formatOptions, {
       placeHolder: 'Select export format',
@@ -55,7 +42,7 @@ export class DocumentService {
     const selectedFormat = selected.id;
     let exportFrames: Structure[] = [activeStructure];
 
-    if ((selectedFormat === 'xyz' || selectedFormat === 'xdatcar') && trajectoryFrames.length > 1) {
+    if (FileManager.supportsTrajectoryExport(selectedFormat) && trajectoryFrames.length > 1) {
       const chosen = await StructureDocumentManager.pickTrajectoryExportFrames(
         trajectoryFrames,
         activeStructure,
@@ -106,6 +93,9 @@ export class DocumentService {
     }
 
     try {
+      if (uri.fsPath === key && exportFrames.length < trajectoryFrames.length) {
+        throw new Error('Choose another file to export a subset of the trajectory.');
+      }
       await StructureDocumentManager.saveAs(uri, exportFrames, selectedFormat, {
         qePositionUnit,
         vaspCoordinateMode,
@@ -120,6 +110,7 @@ export class DocumentService {
         );
       }
     } catch (error) {
+      if (error instanceof Error && error.message === 'Save As cancelled.') { return; }
       vscode.window.showErrorMessage(
         `Failed to export structure: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -195,7 +186,7 @@ export class DocumentService {
     try {
       const fileContent = await vscode.workspace.fs.readFile(vscode.Uri.file(key));
       const content = new TextDecoder().decode(fileContent);
-      const updatedFrames = FileManager.loadStructures(key, content);
+      const updatedFrames = FileManager.loadEditorFrames(key, content);
       
       if (!updatedFrames || updatedFrames.length === 0) {
         return;

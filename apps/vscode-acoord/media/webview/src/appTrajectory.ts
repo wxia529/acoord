@@ -7,6 +7,7 @@
  *
  * setup(callbacks) must be called once during app initialisation.
  */
+import type { RenderMessage } from '../../../src/shared/protocol.js';
 import { trajectoryStore } from './state';
 import type { VsCodeApi } from './types';
 import { debounce } from './utils/performance';
@@ -14,14 +15,66 @@ import { debounce } from './utils/performance';
 let _vscode: VsCodeApi | null = null;
 let trajectoryPlaybackTimer: ReturnType<typeof setInterval> | null = null;
 let trajectoryFrameRequestPending = false;
+let seeking = false;
 
 // ── Core logic ─────────────────────────────────────────────────────────────────
 
+let series: RenderMessage['energySeries'];
+
+/** Replace the original energy trace when a different trajectory is loaded. */
+export function setEnergies(data: NonNullable<RenderMessage['energySeries']>): void {
+  series = data;
+}
+
+function drawEnergy(index: number): void {
+  const panel = document.getElementById('energy-panel');
+  const canvas = document.querySelector<HTMLCanvasElement>('#energy-chart');
+  const label = document.getElementById('energy-value');
+  if (!panel || !canvas || !label) { return; }
+  panel.hidden = !series || series.values.length < 2;
+  if (panel.hidden || !series) { return; }
+  const { values, minIndex, max } = series;
+  const current = values[index];
+  const min = values[minIndex] ?? 0;
+  label.textContent = `Original E · ${current == null ? '—' : current.toFixed(6) + ' eV'} · min #${minIndex + 1}`;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { return; }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const x = (i: number): number => 6 + i * (canvas.width - 12) / (values.length - 1);
+  ctx.strokeStyle = '#38b6b0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  let gap = true;
+  values.forEach((v, i) => {
+    if (v === null) { gap = true; return; }
+    const y = max === min ? canvas.height / 2 : canvas.height - 8 - (v - min) * (canvas.height - 16) / (max - min);
+    if (gap) { ctx.moveTo(x(i), y); } else { ctx.lineTo(x(i), y); }
+    gap = false;
+    ctx.fillStyle = i === minIndex ? '#e69631' : '#38b6b0';
+    ctx.fillRect(x(i) - 3, y - 3, 6, 6);
+  });
+  ctx.stroke();
+  ctx.fillStyle = getComputedStyle(panel).color;
+  ctx.fillRect(x(index) - 1, 0, 3, canvas.height);
+}
+
+/** Synchronize playback controls and the energy marker. */
 export function updateUI(frameIndex: number, frameCount: number): void {
   const total = Number.isFinite(frameCount) ? Math.max(1, Math.floor(frameCount)) : 1;
   const current = Number.isFinite(frameIndex)
     ? Math.max(0, Math.min(total - 1, Math.floor(frameIndex)))
     : 0;
+  const timeline = document.getElementById('timeline');
+  if (timeline) { timeline.hidden = total <= 1; }
+  const track = document.querySelector<HTMLInputElement>('#frame-track');
+  if (track && !seeking) {
+    track.max = String(total);
+    track.value = String(current + 1);
+    track.setAttribute('aria-valuetext', `Frame ${current + 1} of ${total}`);
+  }
+  const count = document.getElementById('frame-total');
+  if (count) { count.textContent = '/ ' + total; }
+  drawEnergy(current);
   trajectoryStore.trajectoryFrameIndex = current;
   trajectoryStore.trajectoryFrameCount = total;
 
@@ -121,7 +174,31 @@ export function clearPending(): void {
 // ── UI wiring ──────────────────────────────────────────────────────────────────
 
 export function setup(vscode: VsCodeApi): void {
+  document.getElementById('energy-min')?.addEventListener('click', () => {
+    if (series && series.minIndex >= 0) { setPlaying(false); jumpToFrame(series.minIndex); }
+  });
+  const canvas = document.querySelector<HTMLCanvasElement>('#energy-chart');
+  canvas?.addEventListener('click', event => {
+    if (!series || !canvas.clientWidth) { return; }
+    setPlaying(false);
+    jumpToFrame(Math.round((event.offsetX * canvas.width / canvas.clientWidth - 6) / (canvas.width - 12) * (series.values.length - 1)));
+  });
   _vscode = vscode;
+  const track = document.querySelector<HTMLInputElement>('#frame-track');
+  track?.addEventListener('input', () => {
+    seeking = true;
+    if (trajectoryStore.trajectoryPlaying) { setPlaying(false); }
+    track.setAttribute('aria-valuetext', `Frame ${track.value} of ${track.max}`);
+  });
+  track?.addEventListener('change', () => {
+    seeking = false;
+    jumpToFrame(track.valueAsNumber - 1);
+  });
+  track?.addEventListener('pointerup', () => { seeking = false; });
+  track?.addEventListener('pointercancel', () => {
+    seeking = false;
+    updateUI(trajectoryStore.trajectoryFrameIndex, trajectoryStore.trajectoryFrameCount);
+  });
 
   const firstFrameBtn = document.getElementById('btn-first-frame') as HTMLButtonElement | null;
   const prevFrameBtn = document.getElementById('btn-prev-frame') as HTMLButtonElement | null;
