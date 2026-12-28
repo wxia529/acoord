@@ -96,7 +96,8 @@ jobs:
           version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
           test "$GITHUB_REF_NAME" = "desktop-v$version"
           exe=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$exe"
+          lipo -archs "$app/Contents/MacOS/$exe"
+          lipo "$app/Contents/MacOS/$exe" -verify_arch arm64 x86_64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto -c -k --keepParent "$app" "$GITHUB_WORKSPACE/assets/ACoord-Desktop-$version-macOS-universal.zip"
