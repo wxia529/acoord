@@ -1,0 +1,13 @@
+{
+  "cellRadius": 0.011,
+  "cellColor": [0, 0, 0],
+  "dashRadius": 0.011,
+  "dashColor": [0.52, 0.52, 0.52],
+  "dashStart": 0.1,
+  "dashLength": 0.05,
+  "dashSpacing": 0.12,
+  "dashCount": 8,
+  "splitWeight": 0.5,
+  "segments": 96,
+  "frameFraction": 0.8933333333333334
+}

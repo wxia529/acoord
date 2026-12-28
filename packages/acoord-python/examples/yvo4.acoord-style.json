@@ -1,0 +1,13 @@
+{
+  "format": "acoord.style/1",
+  "preset": "vesta",
+  "style": "ball-stick",
+  "boundary": "complete",
+  "cell": true,
+  "view": "top",
+  "rotate": [0, 0, 0],
+  "elements": {
+    "V": { "color": "#347ABB" },
+    "Y": { "scale": 1.75 }
+  }
+}

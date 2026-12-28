@@ -1,0 +1,175 @@
+<img src="src/acoord/logo.svg" width="72" alt="ACoord" />
+
+# ACoord 0.3.0
+
+用 ModernGL 离屏渲染周期晶体和 VASP 差分电荷密度。Python API 与命令行共用同一个场景构建器和 GLSL 着色器。无需启动 VMD、Tachyon 或 VESTA。
+
+## 从 GitHub 安装
+
+需要 Python 3.10 或更高版本和 Git。建议在新虚拟环境中安装。只使用 Python 时无需 Node.js、Rust、VS Code 或桌面应用。
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install "acoord @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+python -m acoord --list-presets
+```
+
+Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `vesta` 和 `jmol`。没有 Git 时可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
+
+## 第一次出图
+
+把下面的代码保存为 `demo.py`，运行 `python demo.py`。ASE 会在本地创建硅晶体，当前目录会生成 800 × 800 的 `silicon.png`。
+
+```python
+from ase.build import bulk
+from acoord import load, render
+
+scene = load(bulk("Si", "diamond", a=5.43, cubic=True))
+print(scene.counts)
+render(scene, "silicon.png", size=(800, 800), ss=2)
+```
+
+有计算结果时，可直接在结构文件所在目录执行：
+
+```bash
+python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structure.png
+```
+
+输入需要非空的三维周期晶胞。仓库内的示例命令从 `packages/acoord-python` 目录运行。通过 Git 安装后可单独下载 [YVO₄ 示例 CIF](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/1527821.cif) 和 [共享风格](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/yvo4.acoord-style.json)。
+
+### 渲染环境与可选依赖
+
+- 输出 PNG 需要 OpenGL 3.3。默认后端为 EGL，已在 Linux 上验证。若系统有图形桌面但 EGL 初始化失败，可尝试命令行 `--backend default` 或 Python 的 `backend="default"`。Linux 上已安装 Mesa 软件渲染驱动时可设置 `LIBGL_ALWAYS_SOFTWARE=1`。
+- 仅检查解析和配位时可运行 `python -m acoord CONTCAR --save-scene scene.json`，这一步不会创建 OpenGL 上下文。
+- 只有绘制电荷密度等值面才需要 VTK。安装包含等值面支持的版本：
+
+```bash
+python -m pip install "acoord[iso] @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+```
+
+## 内置风格
+
+装好包即可使用。ACoord 不搜索本机绘图软件的配置，也不需要安装 VESTA 或 Jmol。旧的配置目录参数已移除。
+
+用 `preset` 选风格，用 `style` 选球棍或空间填充。两项可以任意组合。
+
+| preset | 默认元素外观 | 球棍球半径倍率 | 键半径 |
+|---|---|---|---|
+| `vesta`（默认） | VESTA 风格配色，按已有样图校准的光照及显示半径 | 0.40 | 0.10 Å |
+| `jmol` | Jmol 配色，ASE 共价半径，较弱的高光 | 0.45 | 0.12 Å |
+
+两者都是 ACoord 的绘图预设。基础配色采用 [pymatgen 的元素配色表](https://github.com/materialsproject/pymatgen/blob/v2025.6.14/src/pymatgen/vis/ElementColorSchemes.yaml)，许可见包内 LICENSE-pymatgen.txt。部分颜色按参考图校准。两套配色未收录的 110–118 号元素用中性灰。未指定显示半径的元素用 ASE 共价半径。各预设均覆盖 118 种元素。显示半径和成键距离分别处理，切换风格不改变结构和连接关系。不同程序或版本的默认参数可能有差异。
+
+```bash
+acoord --list-presets
+acoord examples/1527821.cif -o output/ball_stick.png
+acoord examples/1527821.cif --preset vesta --style spacefill -o output/spacefill.png
+acoord examples/1527821.cif --preset jmol --style ball-stick -o output/jmol.png
+acoord POSCAR --view side --size 2400 1200 --no-cell -o output/side.png
+acoord DELTA_CHG --iso 0.001 --unit bohr --mode back --size 1920 960 --ss 2 -o output/back.png
+```
+
+## Python API
+
+```python
+from acoord import list_presets, load, render
+
+print(list_presets())
+scene = load("structure.cif", preset="vesta")
+print(scene.counts, len(scene.bonds), scene.preset)
+# 只为这张图切换风格
+render(scene, "output/jmol.png", preset="jmol")
+# 创建共享结构的另一份视图
+other = scene.with_preset("jmol")
+# 持续更改当前场景的风格
+scene.configure(preset="vesta")
+image = render(scene, "output/top.png", style="spacefill")
+render(scene, "output/side.png", view="side", cell=False)
+# 单次调用也可以直接输入路径或三维周期 ASE Atoms
+render("structure.cif", "output/ball.png", size=(1600, 1600))
+```
+
+render 返回 Pillow RGB 图像。省略输出路径时只返回内存图像。load 负责读取、边界和等值面，可复用场景。可用自己的结构文件替换 structure.cif，或运行 `python examples/render.py examples/1527821.cif` 试用附带的公开样例。
+
+## 任意角度与局部样式
+
+先用 --list-atoms 查看编号，再用一个或多个 --set 指定局部样式。下面的命令会在空间填充图中将第一个晶胞位点及其周期像改成蓝色球棍，并把球半径提高 20%。
+
+```bash
+acoord structure.cif --list-atoms
+acoord structure.cif --style spacefill --rotate 25 -20 10 \
+  --set '{"site":0,"style":"ball-stick","scale":1.2,"color":"#3485be"}' \
+  --save-scene figure.json -o figure.png
+acoord figure.json -o replay.png
+acoord figure.json --rotate 0 45 30 --no-cell -o alternate.png
+```
+
+先应用 view 基准视角，再绕晶胞中心按固定画面 X、Y、Z 顺序作右手旋转，单位为度。X 向右、Y 向上、Z 朝向观察者。正的 Z 角使画面逆时针旋转。新角度覆盖旧角度。原子、晶胞、键和等值面同步旋转，光源在画面中固定。
+
+| 选择参数 | 含义 |
+|---|---|
+| element | 元素符号或符号列表 |
+| site | 对称展开后的晶胞位点编号，包含它的周期像 |
+| index | 单独的显示原子编号，允许精确指定某个边界像 |
+| frac | 分数坐标范围，例如 `{"c":[0.5,1.2]}`，包含端点且不折回晶胞 |
+
+编号从 0 开始，site 和 index 均可传列表。同一规则中不同条件取交集，省略全部选择条件代表所有原子。style 可选 ball-stick 或 spacefill，color 支持十六进制或 0 到 1 的 RGB，radius 是显示半径（Å），scale 是对当前画法默认半径的倍率，两者只能选一个。visible 控制原子及其相连键。两端均可见且至少一端为球棍时显示键。规则按顺序应用，后面的同类属性覆盖前面的设置。
+
+```python
+from acoord import load, render
+
+scene = load("structure.cif")
+scene.configure(view="top", rotate=(25, -20, 10), style="spacefill")
+print(scene.select(site=0))
+scene.style(site=0, style="ball-stick", color="#3485be", scale=1.2)
+scene.style(index=0, radius=0.6)
+# 含氧结构可进一步选择上半晶胞的氧
+# scene.style(element="O", frac={"c": [0.5, 1]}, color="#ce8195")
+scene.save("figure.json")
+render("figure.json", "replay.png")
+render(scene, "variant.png", rotate=(0, 45, 30), save_scene="variant.json")
+```
+
+## JSON 场景
+
+JSON 内嵌保存时的配色、显示半径和材质，默认按原样加载，不依赖当前的内置预设。可显式指定 `load("figure.json", preset="jmol")` 或 `--preset jmol` 重新设置全局风格。局部规则优先，旧版场景保留原有显示值。
+
+configure 和 style 修改场景，render 的显示参数仅覆盖当次调用。用 save_scene 保存本次实际出图设置，或用 scene.save 保存场景自身设置。CLI 允许省略 -o 单独导出 JSON。加载已保存的场景后，可添加局部规则或更改视角。Python 中可用 scene.rules.clear() 清除全部局部样式。
+
+渲染场景兼容旧版 `crystalrender/1`。新场景使用 `acoord/1` 格式，使用 .json 扩展名，独立于桌面端 .acoord 文件。该格式内嵌晶格、坐标、元素、位点映射、半径、颜色、键、局部规则、视角与输出参数。局部选择转为显示编号。等值面的顶点和法线用小端浮点 64 位三元组，面索引用小端整数 32 位三元组，均以 Base64 保存。JSON 不依赖原结构路径、元素表或 VTK，分享文件也会分享其中的结构。密度场景包含已提取的网格，重新设定等值面阈值需要原始体数据。重新搜索边界需要重新加载原结构。不同显卡和驱动可能造成细微的像素差异。
+
+## 结构与显示
+
+- ASE 按 CIF 对称操作展开常规晶胞，保留原晶胞。部分占位只显示主元素。示例来自 COD 1527821，原始来源和文献见 CIF 文件头。
+- cell 采用半开区间 [0,1)，closed 保留 [0,1] 对面、棱、角的周期像。默认 complete 在 closed 上按内置的距离规则和搜索方向补一层配位原子，再补外侧配体相连的氢。两种画法共用这批原子。不会无限延伸网络，复杂边界可能与 VESTA 的递归搜索不同。counts 依次为展开晶胞数、补配位前的显示数和最终显示数。
+- top、side、end 分别正对 ab、ac、bc 面，第一条晶轴向右，第二条晶轴在画面上指向上半平面。正交投影，默认 1920 × 1920，三倍超采样，Lanczos 缩小，PNG 标注 600 dpi。显存不足时先降低 --ss。
+- 默认 vesta 风格下，空间填充采用预设显示半径，球棍采用其 0.4 倍，双色键半径 0.10 Å，分色位置从中点沿键方向偏移 0.5 倍球半径之差。晶胞线为黑色，半径 0.011 Å。
+- VESTA 预设使用环境项 0.30、漫反射 0.70、球高光 0.80、指数 25.6，键高光 0.90、指数 108。以最长晶格矢量的长度 L 归一化相对晶胞中心的观察坐标，高光半程向量为 normalize(−0.148 x/L, −0.148 y/L, 1)，雾化权重为 clamp(0.30 × (0.428 − z/L), 0, 1)。这些参数由参考图估计。体数据场景沿用 0.012 × (0.50 − z)。
+- 在 Python 中使用 `render(scene, size=(3543, 2952), pixels_per_angstrom=117.2)` 固定输出比例。切换球棍和空间填充时，晶胞位置与大小保持一致。省略该参数可自动适应画布，手动指定过大的比例可能导致裁切。
+- CHGCAR / DELTA_CHG 只读取第一块 VASP 总电荷网格，除以晶胞体积并周期补面。默认 --unit bohr 表示 e/Bohr³，0.001 对应约 0.00674833 e/Å³。若阈值已经是 e/Å³，使用 --unit angstrom。正值黄色，负值青色。front 只叠加最近可见层，back 从后向前最多合成 12 层，默认不透明度 0.49。等值面限于原晶胞。未支持自旋差分块、立方体文件或预先归一化的自定义密度。
+
+
+## 开发与验证
+
+在 `src/acoord/presets.py` 的内置预设表中添加 Preset，提供配色、半径与 Material。Python 和命令行共享预设表。成键启发式规则在 `bonds.py`，使用元素对的距离上限或共价半径之和的 1.15 倍，混合体系会抑制金属之间的连线。显示键仅供绘图，特殊配位环境请核对距离。运行 `python -m unittest discover -s tests` 验证预设和场景兼容性。
+
+## 在 Desktop、VS Code 和 Python 中复用 VESTA 风格
+
+在桌面端的「显示样式 → VESTA 绘图」或 VS Code 工具栏的 VESTA 窗口中保存风格，使用同一份 `.acoord-style.json` 绘制其他晶体。下面的示例将 V 设为蓝色，Y 放大 1.75 倍。
+
+```bash
+acoord examples/1527821.cif --config examples/yvo4.acoord-style.json --size 1440 1440 --ss 3 -o yvo4.png
+```
+
+```python
+from acoord import load_figure, render
+
+scene = load_figure("examples/1527821.cif", "examples/yvo4.acoord-style.json")
+render(scene, "yvo4.png", size=(1440, 1440), ss=3)
+```
+
+`acoord.style/1` 要求指定 preset（vesta）、boundary（cell、closed、complete）、style（ball-stick、spacefill）、view（top、side、end）、cell（布尔值）和 rotate（三个角度，单位为度，范围为 ±360）。可选的 elements 按元素覆盖 color（#RRGGBB）和 scale（大于 0 且不超过 100）。缺席元素的规则保留供其他晶体使用。完整场景仍使用 `acoord/1`，包含坐标和显示位置。
+
+三端共用本包中的 vesta.json、geometry.json 及两个 GLSL 文件。颜色表来自 pymatgen v2025.6.14，见 LICENSE-pymatgen.txt。共价半径固定为 ASE 3.29.0 的数据，避免不同环境改变边界成键。跨端对照步骤见仓库 docs/vesta.md。

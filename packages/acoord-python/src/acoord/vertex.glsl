@@ -1,0 +1,13 @@
+in vec3 local,origin,x,y,z,tint;
+uniform bool sphere;
+uniform vec3 scale;
+out vec3 n,col;
+out vec3 viewPosition;
+void main(){
+    mat3 basis=mat3(x,y,z);
+    vec3 p=origin+basis*local;
+    n=basis*(sphere?local:vec3(local.xy,0.));
+    col=tint;
+    viewPosition=p;
+    gl_Position=vec4(p*scale,1.);
+}

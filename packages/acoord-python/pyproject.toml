@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acoord"
+version = "0.3.0"
+description = "Orthographic crystal and charge-density rendering with ModernGL"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["ase>=3.23", "numpy>=1.23", "moderngl>=5.9", "Pillow>=9.1"]
+
+[project.optional-dependencies]
+iso = ["vtk>=9.2"]
+
+[project.scripts]
+acoord = "acoord.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+acoord = ["logo.svg", "LICENSE-pymatgen.txt", "*.glsl", "vesta.json", "geometry.json"]
