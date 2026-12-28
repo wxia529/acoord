@@ -4,11 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "acoord"
-version = "0.3.0"
+version = "0.1.0"
+license = {file = "LICENSE"}
 description = "Orthographic crystal and charge-density rendering with ModernGL"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["ase>=3.23", "numpy>=1.23", "moderngl>=5.9", "Pillow>=9.1"]
+
+[project.urls]
+Repository = "https://github.com/wxia529/acoord"
+Issues = "https://github.com/wxia529/acoord/issues"
 
 [project.optional-dependencies]
 iso = ["vtk>=9.2"]

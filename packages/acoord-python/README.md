@@ -1,22 +1,20 @@
-<img src="src/acoord/logo.svg" width="72" alt="ACoord" />
-
-# ACoord 0.3.0
+# ACoord 0.1.0
 
 用 ModernGL 离屏渲染周期晶体和 VASP 差分电荷密度。Python API 与命令行共用同一个场景构建器和 GLSL 着色器。无需启动 VMD、Tachyon 或 VESTA。
 
-## 从 GitHub 安装
+## 从 PyPI 安装
 
-需要 Python 3.10 或更高版本和 Git。建议在新虚拟环境中安装。只使用 Python 时无需 Node.js、Rust、VS Code 或桌面应用。
+需要 Python 3.10 或更高版本。建议在新虚拟环境中安装。只使用 Python 时无需 Node.js、Rust、VS Code 或桌面应用。
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install "acoord @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+python -m pip install acoord==0.1.0
 python -m acoord --list-presets
 ```
 
-Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `vesta` 和 `jmol`。没有 Git 时可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
+Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `vesta` 和 `jmol`。也可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
 
 ## 第一次出图
 
@@ -37,7 +35,7 @@ render(scene, "silicon.png", size=(800, 800), ss=2)
 python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structure.png
 ```
 
-输入需要非空的三维周期晶胞。仓库内的示例命令从 `packages/acoord-python` 目录运行。通过 Git 安装后可单独下载 [YVO₄ 示例 CIF](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/1527821.cif) 和 [共享风格](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/yvo4.acoord-style.json)。
+输入需要非空的三维周期晶胞。仓库内的示例命令从 `packages/acoord-python` 目录运行。通过 PyPI 安装后可单独下载 [YVO₄ 示例 CIF](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/1527821.cif) 和 [共享风格](https://raw.githubusercontent.com/wxia529/acoord/main/packages/acoord-python/examples/yvo4.acoord-style.json)。
 
 ### 渲染环境与可选依赖
 
@@ -46,7 +44,7 @@ python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structur
 - 只有绘制电荷密度等值面才需要 VTK。安装包含等值面支持的版本：
 
 ```bash
-python -m pip install "acoord[iso] @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+python -m pip install "acoord[iso]==0.1.0"
 ```
 
 ## 内置风格
