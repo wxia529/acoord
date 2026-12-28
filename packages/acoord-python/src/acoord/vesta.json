@@ -1,4 +1,5 @@
 {
+  "isosurface": { "positive": "#ffff00", "negative": "#00ffff", "opacity": 0.49, "frontExponent": 3.28, "backExponent": 1.56 },
   "material": {
     "ball_scale": 0.4,
     "bond_radius": 0.1,

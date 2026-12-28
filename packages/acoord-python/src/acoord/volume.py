@@ -1,9 +1,9 @@
-"""Optional VTK Flying Edges. Only the first VASP charge block is read."""
+"""Optional VTK Flying Edges. Signed contours on affine grids."""
 
 import numpy as np
 
 
-def contours(f, cell, iso, unit):
+def contours(field, iso, unit, potential=None, limit=None, sign="both", colors=None):
     if unit not in ("bohr", "angstrom") or not np.isfinite(iso) or iso <= 0:
         raise ValueError("Expected positive iso and unit bohr or angstrom")
     try:
@@ -12,23 +12,28 @@ def contours(f, cell, iso, unit):
         from vtkmodules.vtkFiltersCore import vtkFlyingEdges3D
     except ImportError as exc:
         raise RuntimeError("Install acoord[iso] for density rendering") from exc
-    line = next((l for l in f if l.strip()), "")
-    shape = np.array(line.split(), int)
-    if len(shape) != 3 or min(shape) < 2:
-        raise ValueError("Invalid density dimensions")
-    count = int(shape.prod())
-    values = np.fromfile(f, sep=" ", count=count)
-    if values.size != count or not np.isfinite(values).all():
-        raise ValueError("Incomplete density grid")
-    rho = values.reshape(shape, order="F") / abs(np.linalg.det(cell))
+    from .spec import VESTA
+
+    shape = np.array(field.values.shape)
+    rho = field.values
     grid = vtkImageData()
-    grid.SetDimensions(*(shape + 1))
-    padded = np.pad(rho, [(0, 1)] * 3, mode="wrap").astype("f").ravel(order="F")
+    grid.SetDimensions(*(shape + field.periodic))
+    padded = np.pad(
+        rho.astype("f", copy=False), [(0, int(p)) for p in field.periodic], mode="wrap"
+    ).ravel(order="F")
     grid.GetPointData().SetScalars(numpy_to_vtk(padded))
-    level = iso / 0.529177211**3 if unit == "bohr" else iso
-    transform = cell / shape[:, None]
+    level = iso / 0.529177211**3 if unit == "bohr" and field.unit == "e/Å³" else iso
+    transform = field.steps
     meshes = []
-    for value, color in [(level, (1, 1, 0)), (-level, (0, 1, 1))]:
+    if sign not in ("both", "positive", "negative"):
+        raise ValueError("Unknown contour sign")
+    for label, value in [("positive", level), ("negative", -level)]:
+        if sign not in ("both", label):
+            continue
+        code = (colors or {}).get(label, VESTA["isosurface"][label])
+        color = tuple(x / 255 for x in bytes.fromhex(code.removeprefix("#")))
+        if len(color) != 3:
+            raise ValueError("Expected RGB hex")
         alg = vtkFlyingEdges3D()
         alg.SetInputData(grid)
         alg.SetValue(0, value)
@@ -46,6 +51,15 @@ def contours(f, cell, iso, unit):
             .reshape(-1, 3)
             .astype("i")
         )
+        pos += field.origin
+        if potential is not None:
+            bound = limit if limit is not None else np.max(np.abs(potential.values))
+            if not np.isfinite(bound) or bound <= 0:
+                raise ValueError("Expected positive potential range")
+            t = potential.sample(pos).clip(-bound, bound) / bound
+            if not np.isfinite(t).all():
+                raise ValueError("Potential does not cover surface")
+            color = np.column_stack((1 + t.clip(max=0), 1 - abs(t), 1 - t.clip(0)))
         meshes.append((pos, normal, ids, color))
     if not meshes:
         raise ValueError("No contours at this threshold. Check iso and unit.")

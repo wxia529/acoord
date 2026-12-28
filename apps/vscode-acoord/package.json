@@ -210,6 +210,7 @@
       }
     },
     "commands": [
+      { "command": "acoord.volume", "title": "ACoord: Volume Explorer" },
       { "command": "acoord.compareStructures", "title": "ACoord: Compare Structures" },
       { "command": "acoord.abacusPreflight", "title": "ACoord: ABACUS Preflight" },
       {

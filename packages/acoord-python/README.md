@@ -1,4 +1,4 @@
-# ACoord 0.1.0
+# ACoord 0.2.0
 
 用 ModernGL 离屏渲染周期晶体和 VASP 差分电荷密度。Python API 与命令行共用同一个场景构建器和 GLSL 着色器。无需启动 VMD、Tachyon 或 VESTA。
 
@@ -10,7 +10,7 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install acoord==0.1.0
+python -m pip install acoord==0.2.0
 python -m acoord --list-presets
 ```
 
@@ -41,10 +41,10 @@ python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structur
 
 - 输出 PNG 需要 OpenGL 3.3。默认后端为 EGL，已在 Linux 上验证。若系统有图形桌面但 EGL 初始化失败，可尝试命令行 `--backend default` 或 Python 的 `backend="default"`。Linux 上已安装 Mesa 软件渲染驱动时可设置 `LIBGL_ALWAYS_SOFTWARE=1`。
 - 仅检查解析和配位时可运行 `python -m acoord CONTCAR --save-scene scene.json`，这一步不会创建 OpenGL 上下文。
-- 只有绘制电荷密度等值面才需要 VTK。安装包含等值面支持的版本：
+- 绘制等值面和体渲染需要 VTK。安装包含等值面支持的版本：
 
 ```bash
-python -m pip install "acoord[iso]==0.1.0"
+python -m pip install "acoord[iso]==0.2.0"
 ```
 
 ## 内置风格
@@ -146,7 +146,7 @@ configure 和 style 修改场景，render 的显示参数仅覆盖当次调用�
 - 默认 vesta 风格下，空间填充采用预设显示半径，球棍采用其 0.4 倍，双色键半径 0.10 Å，分色位置从中点沿键方向偏移 0.5 倍球半径之差。晶胞线为黑色，半径 0.011 Å。
 - VESTA 预设使用环境项 0.30、漫反射 0.70、球高光 0.80、指数 25.6，键高光 0.90、指数 108。以最长晶格矢量的长度 L 归一化相对晶胞中心的观察坐标，高光半程向量为 normalize(−0.148 x/L, −0.148 y/L, 1)，雾化权重为 clamp(0.30 × (0.428 − z/L), 0, 1)。这些参数由参考图估计。体数据场景沿用 0.012 × (0.50 − z)。
 - 在 Python 中使用 `render(scene, size=(3543, 2952), pixels_per_angstrom=117.2)` 固定输出比例。切换球棍和空间填充时，晶胞位置与大小保持一致。省略该参数可自动适应画布，手动指定过大的比例可能导致裁切。
-- CHGCAR / DELTA_CHG 只读取第一块 VASP 总电荷网格，除以晶胞体积并周期补面。默认 --unit bohr 表示 e/Bohr³，0.001 对应约 0.00674833 e/Å³。若阈值已经是 e/Å³，使用 --unit angstrom。正值黄色，负值青色。front 只叠加最近可见层，back 从后向前最多合成 12 层，默认不透明度 0.49。等值面限于原晶胞。未支持自旋差分块、立方体文件或预先归一化的自定义密度。
+- VASP 等值面默认以 e/Bohr³ 输入密度阈值，使用 --unit angstrom 可改用 e/Å³。LOCPOT 使用 eV，ELFCAR 使用无量纲值，Cube 采用原始标量。
 
 
 ## 开发与验证
@@ -170,4 +170,30 @@ render(scene, "yvo4.png", size=(1440, 1440), ss=3)
 
 `acoord.style/1` 要求指定 preset（vesta）、boundary（cell、closed、complete）、style（ball-stick、spacefill）、view（top、side、end）、cell（布尔值）和 rotate（三个角度，单位为度，范围为 ±360）。可选的 elements 按元素覆盖 color（#RRGGBB）和 scale（大于 0 且不超过 100）。缺席元素的规则保留供其他晶体使用。完整场景仍使用 `acoord/1`，包含坐标和显示位置。
 
-三端共用本包中的 vesta.json、geometry.json 及两个 GLSL 文件。颜色表来自 pymatgen v2025.6.14，见 LICENSE-pymatgen.txt。共价半径固定为 ASE 3.29.0 的数据，避免不同环境改变边界成键。跨端对照步骤见仓库 docs/vesta.md。
+三端共用本包中的 vesta.json、geometry.json 及共享 GLSL 着色器。颜色表来自 pymatgen v2025.6.14，见 LICENSE-pymatgen.txt。共价半径固定为 ASE 3.29.0 的数据，避免不同环境改变边界成键。跨端对照步骤见仓库 docs/vesta.md。
+
+### 体数据和切片
+
+```bash
+python -m pip install "acoord[grids,iso]==0.2.0"
+acoord CHGCAR --channel spin --convert spin.xsf
+acoord CHGCAR --subtract CHGCAR.ref --resample 80 80 80 --convert diff.cube
+acoord LOCPOT --miller 1 1 0 --offset 1 --levels -1 0 1 -o plane.png
+acoord CHGCAR --iso .001 --potential LOCPOT --limit 5 --sign positive --colors '{"positive":"#ffff00"}' -o surface.png
+```
+
+`read_grids(path)` 返回通道字典。Grid 的 values 按三个晶格方向索引，origin 和 steps 的行向量以 Å 计。sample 插值笛卡尔坐标，开放边界外返回 NaN。combine 要求单位和网格一致。resample 逐层插值。miller 在另外两个分数坐标的单位正方形上求 h·x+k·y+l·z=offset，周期轴自动回绕。势能着色从负蓝经白到正红，limit 为对称截断值。无原子的网格同样可绘制等值面、切片和体渲染。
+
+- VASP 单结构 CHG、CHGCAR、PARCHG、AECCAR、DELTA_CHG 支持 1、2、4 块，首块 total，后续 spin 或 mx/my/mz。LOCPOT 读取电势，ELFCAR 支持一或两个通道。跳过 PAW augmentation。参照 ASE VaspChargeDensity.read。未解析多步轨迹。
+- Cube 支持多轨道编号，DX 为规则 ASCII 数组，XSF 为 DATAGRID_3D。输出 .cube、.dx、.xsf 时保留原始采样点数和值，通过 ACoord 注释保留单位和三轴周期标志。本包仅 Cube 写出原子。自有 .h5 格式在三维数据集上保存 steps、origin、periodic、unit 属性。MRC/CCP4 使用 mrcfile 内存映射，按轴映射读取。
+- 可选适配器限定于 [CASTEP 格式化网格](https://castep-docs.github.io/castep-docs/file-formats/fmt/) .den_fmt/.pot_fmt（1 起始索引）、[ABINIT](https://discourse.abinit.org/t/partial-charge-density/3320) .nc 实数密度（component,z,y,x,1，可省略尾维）、通过 ASE ULM 读取 .gpw 中的 density.density 伪密度，以及 --format vasp_h5 指定的 HDF5 布局（vaspwave.h5 的 charge/charge 和同目录 vaspout.h5 的 intermediate/ion_dynamics 或 results/positions 下的 lattice_vectors、scale，假定按体积放大）。CASTEP 和 NC 保留原值，通道从 0 编号。vaspout.h5 默认读取 results/potential/total（eV）。--dataset 选择 NC 或 VASP HDF5 数据集，通用 HDF5 选择组。原生适配器需要匹配文件布局。
+- --format qe 或 pp、rho 或 siesta 可显式选择额外读取器。大网格仍需容纳通道数组和等值面，建议先降采样后转换。
+
+```bash
+acoord CHGCAR --levels 0.001 0.002 --repeat 2 1 1 -o signed.png
+acoord LOCPOT --average c --window 5 --csv profile.csv
+acoord charge.dx --volume --opacity 0.15 --limit 1 --size 800 800 -o ray.png
+acoord CHGCAR --add CHGCAR.ref --convert sum.h5
+```
+
+--levels 在切片模式指定等高线，在三维模式指定多个等值面幅度。--repeat 按三个晶格方向扩展结构和等值面。--average 沿晶面法向输出相对距离（Å）、平面平均、滑动平均，窗口单位为采样点，周期边界循环，开放边界按有效样本计数。--volume 使用带 EGL 的 VTK 9.4+ 离屏 CPU 光线投射，显示单个网格的标量场，阈值范围默认为最大绝对值。QE 与 SIESTA 密度读取时转换为 e/Å³。VASP HDF5 按 py4vasp 0.11.3 的 _raw/definition.py 和 _calculation/density.py 处理通道及轴顺序。

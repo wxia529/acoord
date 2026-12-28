@@ -705,3 +705,41 @@ export type MessageByCommand<C extends string> = Extract<
 export type MessageCommand =
   | ExtensionToWebviewMessage['command']
   | WebviewToExtensionMessage['command'];
+
+// Dedicated volume panel and worker. No structure document or editing session is mutated.
+export type WireTriple = [number, number, number];
+export interface WireVolumeOptions {
+  channel: number;
+  levels: number[];
+  positive: boolean;
+  negative: boolean;
+  repeats: WireTriple;
+  bohr: boolean;
+  operation: 'source' | 'add' | 'subtract' | 'map' | 'resample' | 'resize';
+  shape?: WireTriple;
+  secondary: number;
+  hkl: WireTriple;
+  offset: number;
+  axis: 0 | 1 | 2;
+  window: number;
+  view: 'surface' | 'slice' | 'average' | 'volume';
+}
+export type VolumeRequest =
+  | { command: 'openGrid'; second: boolean; name: string; data: ArrayBuffer; sibling?:ArrayBuffer }
+  | { command: 'drawGrid'; options: WireVolumeOptions }
+  | { command: 'exportGrid'; options: WireVolumeOptions; format: 'cube' | 'xsf' | 'dx' };
+export interface WireVolumeMesh {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  colors?: Float32Array;
+  negative: boolean;
+}
+export type VolumeResponse =
+  | { command: 'gridError'; message: string }
+  | { command: 'gridReady'; name: string; second: boolean; shape: WireTriple; channels: {label:string; peak:number; density:boolean}[] }
+  | { command: 'gridFile'; name:string; text:string }
+  | { command: 'gridView'; meshes:WireVolumeMesh[]; atoms:{position:WireTriple; color:number[]; radius:number}[];
+      lines: number[]; slice?: {pixels:Uint8ClampedArray; size:number; range:number; aspect:number}; volume?:{shape:WireTriple; axes:[WireTriple,WireTriple,WireTriple]; origin:WireTriple; pixels:Uint8Array; threshold:number; periodic:boolean[]}; average?:number[][]; mappingRange?:number };
+
+export type VolumePanelRequest = VolumeRequest | { command:'saveGrid'; name:string; content:string } | {command:'closeGrid'} | {command:'pickGrid';second:boolean};

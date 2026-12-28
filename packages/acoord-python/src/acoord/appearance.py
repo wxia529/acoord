@@ -1,6 +1,7 @@
 """View and per-site display rules, independent of the input file."""
 
 from dataclasses import dataclass, replace
+from .spec import VESTA
 
 import numpy as np
 from PIL import ImageColor
@@ -14,7 +15,7 @@ class View:
     size: tuple = (1920, 1920)
     ss: int = 3
     cell: bool = True
-    opacity: float = 0.49
+    opacity: float = VESTA["isosurface"]["opacity"]
     mode: str = "back"
 
     def __post_init__(self):

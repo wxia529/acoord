@@ -38,6 +38,7 @@ const directTools = [
 ] as const;
 const paletteColors = ['#55d9e1','#ff9967','#a890ff','#94d566','#f47ea2'];
 addTranslations({
+  'Volume explorer':'格点与等值面',
   'Center on selection':'以选区为中心','Mouse settings':'鼠标设置','Select bonded neighbors':'选择成键邻居',
   'Toggle bond':'切换成键状态',
   'Move gizmo':'平移手柄', 'Rotation gizmo':'旋转圆环', 'Measure in viewport':'视口测量',
@@ -321,6 +322,7 @@ function App(): JSX.Element {
       {name:'Clear selection', key:'Esc', disabled:!atom, run:()=>select(null)},
     ],
     Analyze: [
+      {name:'Volume explorer',run:()=>void import('./volumeWindow.js').then(module=>module.openVolumeWindow())},
       {name:'Coordinates', key:'Ctrl+J', disabled:empty, checked:panel==='coordinates',
         run:()=>change({panel:panel==='coordinates'?null:'coordinates'})},
       {name:'Structure information', disabled:empty, checked:panel==='info',

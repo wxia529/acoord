@@ -7,6 +7,7 @@ editor and a VS Code extension. The three clients share the VESTA rendering styl
 
 - [ACoord Desktop](apps/acoord-desktop/README.md) · Tauri 2, React and Three.js. Run `npm run desktop` to develop locally.
 - [ACoord Python](packages/acoord-python/README.md) · ASE and ModernGL. [Shared VESTA figures and verification](docs/vesta.md)
+- [Volume Explorer and grid support](docs/volumes.md) · Density, potentials, isosurfaces, Miller sections and averages.
 - [Shared models, 33 parsers and executable verification](packages/acoord-core/README.md)
 - VS Code extension: `apps/vscode-acoord`
 - Reusable Three.js renderer: `packages/acoord-3d`

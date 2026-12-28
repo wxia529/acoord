@@ -1,0 +1,214 @@
+"""Scalar fields on affine lattices. Cartesian lengths are in Å."""
+
+from dataclasses import dataclass, replace
+from itertools import product
+
+import numpy as np
+from ase import Atoms
+
+
+@dataclass
+class Grid:
+    values: np.ndarray
+    steps: np.ndarray
+    origin: tuple = (0.0, 0.0, 0.0)
+    periodic: tuple = (False, False, False)
+    unit: str = "unknown"
+    atoms: Atoms | None = None
+
+    def __post_init__(self):
+        self.values = np.asarray(self.values)
+        self.steps = np.asarray(self.steps, float)
+        self.origin = np.asarray(self.origin, float)
+        self.periodic = np.asarray(self.periodic, bool)
+        if (
+            self.values.ndim != 3
+            or min(self.values.shape) < 2
+            or self.values.dtype.kind not in "iuf"
+            or not np.isfinite(self.values).all()
+            or self.steps.shape != (3, 3)
+            or self.origin.shape != (3,)
+            or self.periodic.shape != (3,)
+            or not np.isfinite(self.steps).all()
+            or not np.isfinite(self.origin).all()
+            or np.linalg.matrix_rank(self.steps) != 3
+        ):
+            raise ValueError("Invalid scalar field or lattice")
+
+    @property
+    def cell(self):
+        return self.steps * (np.array(self.values.shape) - ~self.periodic)[:, None]
+
+    def sample(self, points):
+        """Trilinear interpolation at Cartesian coordinates, NaN outside open axes."""
+        q = (np.asarray(points) - self.origin) @ np.linalg.inv(self.steps)
+        size = np.array(self.values.shape)
+        outside = ((q < -1e-8) | (q > size - 1 + 1e-8)) & ~self.periodic
+        q = np.where(self.periodic, q % size, q.clip(0, size - 1))
+        base = np.floor(q).astype(int)
+        frac = q - base
+        result = np.zeros(q.shape[:-1])
+        for corner in product(range(2), repeat=3):
+            index = np.moveaxis((base + corner) % size, -1, 0)
+            result += self.values[tuple(index)] * np.where(corner, frac, 1 - frac).prod(
+                -1
+            )
+        return np.where(outside.any(-1), np.nan, result)
+
+    def resample(self, shape):
+        """Preserve physical extent while changing sample counts."""
+        shape = np.asarray(shape)
+        if shape.shape != (3,) or shape.dtype.kind not in "iu" or min(shape) < 2:
+            raise ValueError("Expected three integer dimensions >= 2")
+        steps = self.cell / (shape - ~self.periodic)[:, None]
+        values = np.empty(shape)
+        for i in range(shape[0]):
+            yz = np.indices(shape[1:]).transpose(1, 2, 0)
+            values[i] = self.sample(self.origin + i * steps[0] + yz @ steps[1:])
+        return replace(self, values=values, steps=steps)
+
+    def combine(self, other, factor=-1.0):
+        """Return self + factor * other on identical physical grids."""
+        if (
+            self.unit != other.unit
+            or self.values.shape != other.values.shape
+            or not np.array_equal(self.periodic, other.periodic)
+            or not np.allclose(self.origin, other.origin, rtol=0)
+            or not np.allclose(self.steps, other.steps, rtol=0)
+        ):
+            raise ValueError("Grid geometry or units differ")
+        return replace(self, values=self.values + factor * other.values)
+
+    def miller(self, hkl, offset=0.0, size=256):
+        """Return Cartesian mesh and samples for h*x+k*y+l*z=offset in fractional coordinates."""
+        h = np.asarray(hkl, float)
+        if h.shape != (3,) or not np.isfinite(h).all() or not h.any() or size < 2:
+            raise ValueError("Invalid plane or resolution")
+        axis = np.argmax(abs(h))
+        uv = np.linspace(0, 1, size)
+        frac = np.zeros((size, size, 3))
+        frac[..., np.arange(3) != axis] = np.stack(np.meshgrid(uv, uv), -1)
+        frac[..., axis] = (offset - frac @ h) / h[axis]
+        points = self.origin + frac @ self.cell
+        return points, self.sample(points)
+
+    def plot_slice(self, path, hkl, offset=0.0, size=256, levels=None):
+        """Plot a physical Miller section with optional isolines."""
+        from matplotlib.figure import Figure
+
+        points, values = self.miller(hkl, offset, size)
+        if not np.isfinite(values).any():
+            raise ValueError("Plane misses grid")
+        delta = points - points[0, 0]
+        basis, _ = np.linalg.qr(np.stack([delta[0, -1], delta[-1, 0]]).T)
+        x, y = np.moveaxis(delta @ basis, -1, 0)
+        fig = Figure()
+        ax = fig.subplots()
+        image = ax.pcolormesh(x, y, values, shading="nearest", cmap="coolwarm")
+        if levels:
+            ax.contour(x, y, values, levels=levels, colors="black", linewidths=0.6)
+        ax.set(aspect="equal", xlabel="Å", ylabel="Å")
+        fig.colorbar(image, ax=ax, label=self.unit)
+        fig.savefig(path)
+
+    def averages(self, axis, window=1):
+        """Distance along a plane normal in Å, planar mean and centered box mean."""
+        if (
+            axis not in (0, 1, 2)
+            or not isinstance(window, int)
+            or not 1 <= window <= self.values.shape[axis]
+        ):
+            raise ValueError("Invalid axis or window in samples")
+        normal = np.linalg.inv(self.steps)[:, axis]
+        planar = self.values.mean(axis=tuple(i for i in range(3) if i != axis))
+        distance = np.arange(len(planar)) / np.linalg.norm(normal)
+        padded = np.pad(
+            planar,
+            (window // 2, (window - 1) // 2),
+            mode="wrap" if self.periodic[axis] else "constant",
+        )
+        weights = np.ones(window)
+        counts = window if self.periodic[axis] else np.convolve(
+            np.pad(np.ones_like(planar), (window // 2, (window - 1) // 2)), weights, mode="valid"
+        )
+        macro = np.convolve(padded, weights, mode="valid") / counts
+        return distance, planar, macro
+
+    def render_volume(
+        self, path, size=(800, 800), limit=None, opacity=0.25, view="top"
+    ):
+        """Offscreen CPU ray casting with the shared signed VESTA palette."""
+        from .spec import VESTA
+        from vtkmodules.util.numpy_support import numpy_to_vtk
+        from vtkmodules.vtkCommonDataModel import vtkImageData, vtkPiecewiseFunction
+        from vtkmodules.vtkCommonMath import vtkMatrix4x4
+        from vtkmodules.vtkRenderingCore import (
+            vtkRenderer,
+            vtkVolume,
+            vtkVolumeProperty,
+            vtkColorTransferFunction,
+            vtkWindowToImageFilter,
+        )
+        import vtkmodules.vtkRenderingVolumeOpenGL2  # Register VTK ray-casting display helper.
+        from vtkmodules.vtkRenderingVolume import vtkFixedPointVolumeRayCastMapper
+        from vtkmodules.vtkRenderingOpenGL2 import vtkEGLRenderWindow
+        from vtkmodules.vtkIOImage import vtkPNGWriter
+        from .renderer import _basis
+
+        extent = np.max(np.abs(self.values)) if limit is None else limit
+        if not np.isfinite(extent) or extent <= 0 or not 0 <= opacity <= 1:
+            raise ValueError("Invalid volume range or opacity")
+        image = vtkImageData()
+        image.SetDimensions(*self.values.shape)
+        buffer = self.values.astype("f", copy=False).ravel(order="F")
+        image.GetPointData().SetScalars(numpy_to_vtk(buffer))
+        mapper = vtkFixedPointVolumeRayCastMapper()
+        mapper.SetInputData(image)
+        colors = vtkColorTransferFunction()
+        colors.AddRGBPoint(-extent, *[v/255 for v in bytes.fromhex(VESTA["isosurface"]["negative"][1:])])
+        colors.AddRGBPoint(0, 1, 1, 1)
+        colors.AddRGBPoint(extent, *[v/255 for v in bytes.fromhex(VESTA["isosurface"]["positive"][1:])])
+        alpha = vtkPiecewiseFunction()
+        alpha.AddPoint(-extent, opacity)
+        alpha.AddPoint(0, 0)
+        alpha.AddPoint(extent, opacity)
+        prop = vtkVolumeProperty()
+        prop.SetColor(colors)
+        prop.SetScalarOpacity(alpha)
+        prop.SetInterpolationTypeToLinear()
+        actor = vtkVolume()
+        actor.SetMapper(mapper)
+        actor.SetProperty(prop)
+        matrix = np.eye(4)
+        matrix[:3, :3] = self.steps.T
+        matrix[:3, 3] = self.origin
+        transform = vtkMatrix4x4()
+        transform.DeepCopy(matrix.ravel())
+        actor.SetUserMatrix(transform)
+        renderer = vtkRenderer()
+        renderer.SetBackground(1, 1, 1)
+        renderer.AddVolume(actor)
+        rotation = _basis(self.cell, view)
+        camera = renderer.GetActiveCamera()
+        camera.SetPosition(*rotation[:, 2])
+        camera.SetViewUp(*rotation[:, 1])
+        camera.ParallelProjectionOn()
+        window = vtkEGLRenderWindow()
+        window.SetOffScreenRendering(1)
+        window.SetSize(*size)
+        window.AddRenderer(renderer)
+        try:
+            renderer.ResetCamera()
+            window.Render()
+            capture = vtkWindowToImageFilter()
+            capture.SetInput(window)
+            capture.ReadFrontBufferOff()
+            capture.Update()
+            writer = vtkPNGWriter()
+            writer.SetFileName(str(path))
+            writer.SetInputConnection(capture.GetOutputPort())
+            writer.Write()
+            if writer.GetErrorCode():
+                raise OSError("Volume PNG export failed")
+        finally:
+            window.Finalize()

@@ -3,10 +3,11 @@ import * as esbuild from 'esbuild';
 const watch = process.argv.includes('--watch');
 
 const ctx = await esbuild.context({
-  entryPoints: ['media/webview/src/app.ts'],
+  entryPoints: {webview: 'media/webview/src/app.ts', volume: 'media/webview/src/volume.ts'},
   bundle: true,
-  outfile: 'out/webview/webview.js',
+  outdir: 'out/webview',
   platform: 'browser',
+  loader: { '.glsl': 'text' },
   target: 'es2020',
   sourcemap: true,
   logLevel: 'info',
@@ -14,8 +15,8 @@ const ctx = await esbuild.context({
 
 // Bundle the shared TypeScript workspace for a standalone, dependency-free VSIX.
 const host = await esbuild.context({
-  entryPoints: ['src/extension.ts'],
-  outfile: 'out/extension.js',
+  entryPoints: {extension:'src/extension.ts', volumeWorker:'src/services/volumeWorker.ts'},
+  outdir: 'out',
   bundle: true,
   platform: 'node',
   format: 'esm',

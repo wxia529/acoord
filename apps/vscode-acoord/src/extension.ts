@@ -1,3 +1,4 @@
+import { registerVolume } from './commands/volume.js';
 /**
  * ACoord - Atomic Coordinates
  * Main extension activation and command registration
@@ -38,6 +39,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
   
   registerAnalysisCommands(context);
+  registerVolume(context);
   registerAbacusCommands(context, editorProvider);
 
   colorSchemeManager.initialize().catch(console.error);

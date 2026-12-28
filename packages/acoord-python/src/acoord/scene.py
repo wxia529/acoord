@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms
 from ase.io import read
-from ase.io.vasp import read_vasp_configuration
 from ase.neighborlist import neighbor_list
 
 from . import appearance, snapshot
+from .grid import Grid
 from .bonds import bond_rules
 from .presets import DEFAULT_PRESET, Material, get_preset
 
@@ -66,8 +66,23 @@ class Scene:
         snapshot.save(self, path)
 
 
-def load(source, *, preset=None, boundary="complete", iso=None, unit="bohr"):
-    """Read an ASE Atoms, CIF, POSCAR or a VASP volume with a positive iso threshold."""
+def load(
+    source,
+    *,
+    preset=None,
+    boundary="complete",
+    iso=None,
+    unit="bohr",
+    channel=None,
+    format=None,
+    dataset=None,
+    potential=None,
+    limit=None,
+    sign="both",
+    colors=None,
+    repeat=(1, 1, 1),
+):
+    """Build a display scene from a structure, scalar Grid or named grid file."""
     if isinstance(source, (str, Path)) and Path(source).suffix.lower() == ".json":
         if iso is not None or boundary != "complete" or unit != "bohr":
             raise ValueError("Use the original structure to change input parameters")
@@ -76,25 +91,64 @@ def load(source, *, preset=None, boundary="complete", iso=None, unit="bohr"):
     if boundary not in ("complete", "closed", "cell"):
         raise ValueError("Unknown boundary")
     surfaces = []
-    volume = iso is not None or (
-        not isinstance(source, Atoms)
-        and Path(source).name.upper().startswith(("CHG", "DELTA_CHG"))
+    repeat = np.asarray(repeat)
+    if repeat.shape != (3,) or repeat.dtype.kind not in "iu" or min(repeat) < 1:
+        raise ValueError("Expected three positive integer repeats")
+    volume = (
+        isinstance(source, Grid)
+        or iso is not None
+        or channel is not None
+        or format is not None
+        or dataset is not None
+        or (
+            not isinstance(source, Atoms)
+            and Path(source)
+            .name.upper()
+            .startswith(("CHG", "DELTA_CHG", "LOCPOT", "ELFCAR", "AECCAR", "PARCHG"))
+        )
     )
     if volume:
         if isinstance(source, Atoms):
             raise ValueError("iso needs a VASP density file")
-        with open(source) as f:
-            atoms = read_vasp_configuration(f)
-            if iso is not None:
-                from .volume import contours
+        from .grid_io import read_grids, channel as select
+        from .volume import contours
 
-                surfaces = contours(f, atoms.cell.array, iso, unit)
+        field = source if isinstance(source, Grid) else select(read_grids(source, format=format, dataset=dataset), channel)
+        if ((repeat > 1) & ~field.periodic).any():
+            raise ValueError("Cannot repeat an open grid axis")
+        atoms = field.atoms.copy() if field.atoms is not None else Atoms()
+        atoms.set_cell(field.cell)
+        atoms.pbc = field.periodic
+        atoms.positions -= field.origin
+        if iso is not None:
+            mapping = select(read_grids(potential)) if potential else None
+            for level in np.atleast_1d(iso):
+                meshes = contours(field, level, unit, mapping, limit, sign, colors)
+                for image in product(*(range(n) for n in repeat)):
+                    shift = image @ field.cell - field.origin
+                    surfaces.extend((p + shift, n, ids, c) for p, n, ids, c in meshes)
+        if not len(atoms):
+            if not surfaces:
+                raise ValueError("Specify an iso threshold for a pure grid")
+            return Scene(
+                field.cell * repeat[:, None],
+                np.empty((0, 3)),
+                [],
+                np.empty(0),
+                np.empty((0, 3)),
+                [],
+                (0, 0, 0),
+                theme.name,
+                surfaces,
+                np.empty(0, dtype=int),
+                material=theme.material,
+            )
     else:
         atoms = source.copy() if isinstance(source, Atoms) else read(source)
     if (
         not len(atoms)
         or atoms.cell.rank != 3
-        or not atoms.pbc.all()
+        or (not volume and not atoms.pbc.all())
         or abs(atoms.cell.volume) < 1e-9
     ):
         raise ValueError("Expected a nonempty 3D periodic crystal")
@@ -103,9 +157,12 @@ def load(source, *, preset=None, boundary="complete", iso=None, unit="bohr"):
         for o in atoms.info.get("occupancy", {}).values()
     ):
         warnings.warn("Partial occupancy: only the dominant element per site is drawn.")
+    if np.any(repeat != 1):
+        atoms = atoms.repeat(tuple(repeat))
     cell = atoms.cell.array
-    frac = atoms.get_scaled_positions() % 1
-    frac[np.minimum(frac, 1 - frac) < 1e-7] = 0
+    frac = atoms.get_scaled_positions(wrap=False)
+    frac[:, atoms.pbc] %= 1
+    frac[(np.minimum(frac, 1 - frac) < 1e-7) & atoms.pbc] = 0
     atoms.set_scaled_positions(frac)
     sym = atoms.get_chemical_symbols()
     rules = bond_rules(set(sym))
@@ -113,7 +170,7 @@ def load(source, *, preset=None, boundary="complete", iso=None, unit="bohr"):
     sites = {}
     for i, p in enumerate(frac):
         for shift in product(
-            *[(0, 1) if x == 0 and boundary != "cell" else (0,) for x in p]
+            *[(0, 1) if periodic and x == 0 and boundary != "cell" else (0,) for x, periodic in zip(p, atoms.pbc)]
         ):
             sites[i, shift] = len(sites)
     closed = len(sites)

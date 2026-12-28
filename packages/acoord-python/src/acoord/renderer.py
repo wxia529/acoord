@@ -9,34 +9,27 @@ from PIL import Image
 
 from .appearance import View, resolve
 from .scene import Scene, load
-from .spec import GEOMETRY as G
+from .spec import GEOMETRY as G, VESTA
 
 VERT = "#version 330\n" + Path(__file__).with_name("vertex.glsl").read_text(encoding="utf8")
 FRAG = "#version 330\n" + Path(__file__).with_name("fragment.glsl").read_text(encoding="utf8")
 SURFACE = """#version 330
-in vec3 p,n;
+in vec3 p,n,rgb;
+out vec3 tint;
 uniform vec3 scale;
 out vec3 normal;
-void main(){gl_Position=vec4(p*scale,1.);normal=n;}
+void main(){gl_Position=vec4(p*scale,1.);normal=n;tint=rgb;}
 """
-SHADE = """#version 330
+SHADE = "#version 330\n" + Path(__file__).with_name("isosurface.glsl").read_text(encoding="utf8") + """
 in vec3 normal;
-uniform vec3 tint;
+in vec3 tint;
 uniform sampler2D previous;
 uniform bool peel;
 uniform float alpha;
 out vec4 frag;
 void main(){
     if(peel && gl_FragCoord.z>=texelFetch(previous,ivec2(gl_FragCoord.xy),0).r-0.0000002) discard;
-    float a=abs(normalize(normal).z);
-    // With peeling, the rear surface contributes through the front layer.
-    float light = .30 + .70*a;
-    float shine = .017 + .235*a*a;
-    if (peel) {
-        light = .30 + .70*pow(a,.65);
-        shine = .009 + .47*a;
-    }
-    frag=vec4(mix(vec3(shine),vec3(light),tint),alpha);
+    frag=vec4(surfaceColor(normal, tint, peel),alpha);
 }"""
 QUAD = """#version 330
 void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}
@@ -147,15 +140,15 @@ def _overlay(ctx, target, scene, scale, rot, center, opacity, mode):
     program = ctx.program(vertex_shader=SURFACE, fragment_shader=SHADE)
     program["scale"].value = scale
     # Effective per-layer opacity fitted to the H2 reference at the default slider value.
-    program["alpha"].value = 1 - (1 - opacity) ** (1.56 if mode == "back" else 3.28)
+    program["alpha"].value = 1 - (1 - opacity) ** (VESTA["isosurface"]["backExponent" if mode == "back" else "frontExponent"])
     program["peel"].value = mode == "back"
     meshes = []
     for p, n, idx, color in scene.surfaces:
-        data = np.column_stack(((p - center) @ rot, n @ rot)).astype("f")
+        data = np.column_stack(((p - center) @ rot, n @ rot, np.broadcast_to(color, p.shape))).astype("f")
         vao = ctx.vertex_array(
-            program, [(ctx.buffer(data), "3f 3f", "p", "n")], ctx.buffer(idx)
+            program, [(ctx.buffer(data), "3f 3f 3f", "p", "n", "rgb")], ctx.buffer(idx)
         )
-        meshes.append((vao, color))
+        meshes.append(vao)
     quad = ctx.vertex_array(ctx.program(vertex_shader=QUAD, fragment_shader=BLEND), [])
     layer = ctx.texture(target.size, 4)
     depths = [target.depth_attachment, ctx.depth_texture(target.size)]
@@ -175,8 +168,7 @@ def _overlay(ctx, target, scene, scale, rot, center, opacity, mode):
             depths[1].use(0)
             ctx.depth_func = "<"
         ctx.enable_only(gl.DEPTH_TEST)
-        for vao, color in meshes:
-            program["tint"].value = color
+        for vao in meshes:
             vao.render()
         target.use()
         ctx.enable_only(gl.BLEND)

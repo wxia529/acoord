@@ -28,7 +28,7 @@ def save(scene, path):
                 "points": pack(points, "<f8"),
                 "normals": pack(normals, "<f8"),
                 "faces": pack(faces, "<i4"),
-                "color": list(color),
+                "color": np.asarray(color).tolist(),
             }
         )
     doc = {
@@ -65,6 +65,8 @@ def restore(path):
 
     def array(key, shape):
         a = np.asarray(doc[key], float)
+        if a.size == 0 and shape[0] == 0:
+            a = a.reshape(shape)
         if a.shape != shape or not np.isfinite(a).all():
             raise ValueError(f"Invalid {key}")
         return a
@@ -75,13 +77,13 @@ def restore(path):
         ids = np.asarray(doc["site_ids"])
         counts = tuple(doc["counts"])
         if (
-            not n
+            (not n and not doc["surfaces"])
             or abs(np.linalg.det(cell)) < 1e-9
             or ids.shape != (n,)
-            or ids.dtype.kind not in "iu"
-            or not (0 < counts[0] <= counts[1] <= counts[2] == n)
-            or ids.min() < 0
-            or ids.max() >= counts[0]
+            or (n and ids.dtype.kind not in "iu")
+            or not (0 <= counts[0] <= counts[1] <= counts[2] == n)
+            or (n and ids.min() < 0)
+            or (n and ids.max() >= counts[0])
         ):
             raise ValueError("Invalid cell or site ids")
         for i, j, dashed in doc["bonds"]:
@@ -123,7 +125,7 @@ def restore(path):
                 normals.shape != p.shape
                 or faces.min() < 0
                 or faces.max() >= len(p)
-                or len(mesh["color"]) != 3
+                or np.shape(mesh["color"]) not in ((3,), p.shape)
             ):
                 raise ValueError("Invalid mesh")
             scene.surfaces.append((p, normals, faces, tuple(mesh["color"])))

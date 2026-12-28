@@ -291,3 +291,17 @@ describe('VESTA figure dispatch', () => {
     expect(renderer.getRenderMessage(true).data.supercell).to.deep.equal([2, 1, 1]);
   });
 });
+
+// The volume panel uses a separate extension worker without an editor session.
+describe('Volume worker dispatch',()=>{
+  it('routes grid commands without a structure editor or any document edits',async()=>{
+    const { VolumeSession }=await import('acoord-core/volume/session.js');
+    const worker=new VolumeSession();
+    const data=new TextEncoder().encode('grid\ntest\n0 0 0 0\n2 1 0 0\n2 0 1 0\n2 0 0 1\n1 0 0 0 0 0 0 0').buffer;
+    expect(worker.handle({command:'openGrid',name:'grid.cube',second:false,data}).command).to.equal('gridReady');
+    const options={channel:0,secondary:0,positive:true,negative:false,operation:'source',view:'surface',
+      repeats:[1,1,1],levels:[.5],bohr:false,axis:2,window:1,hkl:[0,0,1],offset:.5} satisfies import('acoord-core/shared/protocol.js').WireVolumeOptions;
+    expect(worker.handle({command:'drawGrid',options}).command).to.equal('gridView');
+    expect(worker.handle({command:'exportGrid',options,format:'dx'}).command).to.equal('gridFile');
+  });
+});
