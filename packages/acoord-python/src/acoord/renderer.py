@@ -29,7 +29,14 @@ out vec4 frag;
 void main(){
     if(peel && gl_FragCoord.z>=texelFetch(previous,ivec2(gl_FragCoord.xy),0).r-0.0000002) discard;
     float a=abs(normalize(normal).z);
-    frag=vec4(tint*(.29+.69*pow(a,.45))+.025*pow(a,18.),alpha);
+    // With peeling, the rear surface contributes through the front layer.
+    float light = .30 + .70*a;
+    float shine = .017 + .235*a*a;
+    if (peel) {
+        light = .30 + .70*pow(a,.65);
+        shine = .009 + .47*a;
+    }
+    frag=vec4(mix(vec3(shine),vec3(light),tint),alpha);
 }"""
 QUAD = """#version 330
 void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}
@@ -139,7 +146,8 @@ def _overlay(ctx, target, scene, scale, rot, center, opacity, mode):
     # Select one surface per pixel per pass, then blend it exactly once.
     program = ctx.program(vertex_shader=SURFACE, fragment_shader=SHADE)
     program["scale"].value = scale
-    program["alpha"].value = opacity
+    # Effective per-layer opacity fitted to the H2 reference at the default slider value.
+    program["alpha"].value = 1 - (1 - opacity) ** (1.56 if mode == "back" else 3.28)
     program["peel"].value = mode == "back"
     meshes = []
     for p, n, idx, color in scene.surfaces:

@@ -2,6 +2,10 @@
 
 Atomic Coordinate Toolkit — Monorepo for 3D crystal/molecular structure visualization
 
+## Version policy
+
+Preserve all project and package version numbers unless the user explicitly requests a version change. A request to commit, tag, push, build, or package alone does not authorize a version change.
+
 ## Project Structure
 
 ```
