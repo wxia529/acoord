@@ -5,13 +5,14 @@ from pathlib import Path
 import moderngl
 
 from . import load, load_figure, render
+from .backend import BACKENDS, doctor
 from .appearance import View
 from .presets import DEFAULT_PRESET, list_presets
 
 
 def main():
     p = argparse.ArgumentParser(
-        description="Render a periodic structure, density or JSON scene."
+        description="Render a periodic structure, density or JSON scene. Run acoord doctor to test OpenGL."
     )
     p.add_argument("input", type=Path, nargs="?")
     p.add_argument(
@@ -42,7 +43,7 @@ def main():
         metavar="JSON",
         help='Repeatable local rule, e.g. {"site":0,"color":"#3377cc"}',
     )
-    p.add_argument("--backend", choices=["egl", "default"], default="egl")
+    p.add_argument("--backend", choices=BACKENDS, default="auto", help="Structure and isosurface OpenGL backend (default: auto)")
     source = p.add_argument_group("structure input", argument_default=argparse.SUPPRESS)
     source.add_argument("--boundary", choices=["complete", "closed", "cell"])
     source.add_argument(
@@ -93,6 +94,8 @@ def main():
     display.add_argument("--mode", choices=["front", "back"])
     display.add_argument("--opacity", type=float)
     a = p.parse_args()
+    if a.input == Path("doctor") and not a.input.exists():
+        raise SystemExit(doctor(a.backend))
     if a.list_presets:
         for name in list_presets():
             print(name + (" (default)" if name == DEFAULT_PRESET else ""))

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress';
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: 'ACoord',
-  description: 'Atomic Coordinate Toolkit for Python, Desktop and VS Code',
+  description: 'Atomistic modeling, simulation data analysis and visualization',
   base: '/acoord/',
 
   head: [
@@ -15,8 +15,10 @@ export default defineConfig({
 
     nav: [
       { text: 'Python', link: '/python' },
-      { text: 'Home', link: '/' },
-      { text: 'Guide', link: '/guide/' },
+      { text: 'Desktop', link: '/desktop' },
+      { text: 'VS Code', link: '/guide/' },
+      { text: 'Volume Explorer', link: '/volumes' },
+      { text: 'VESTA', link: '/vesta' },
       { text: 'Tutorials', link: '/tutorials/' },
       { text: 'Features', link: '/features/' },
       { text: 'GitHub', link: 'https://github.com/wxia529/acoord' },

@@ -40,15 +40,14 @@ Learn how to:
 
 | Task | Action |
 |------|--------|
-| Rotate view | Left-click + drag in empty space |
-| Pan view | Right-click + drag in empty space |
+| Rotate view | Shift + right-drag |
+| Pan view | Alt + left-drag |
 | Zoom | Scroll wheel |
 | Select atom | Click on atom |
 | Multi-select | Ctrl/Cmd + click |
 | Delete atom | Select + Delete key |
-| Move atom | Drag atom with left mouse |
+| Move atom | Shift + Alt + right-drag on atom |
 | Move selection | Select + right-click + Shift + Alt + drag |
-| Rotate selection | Select + right-click + Shift + drag |
 | Undo | Ctrl+Z |
 | Redo | Ctrl+Y |
 

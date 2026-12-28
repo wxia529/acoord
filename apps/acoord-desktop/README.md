@@ -1,8 +1,16 @@
 <img src="src-tauri/icons/icon.png" width="72" alt="ACoord" />
 
-# ACoord Desktop 0.1.3
+# ACoord Desktop 0.2.0
 
 The editor starts empty. Create a crystal, add an atom or build a nanotube from the welcome screen. Closing the last tab returns to this screen. Use **Open** or drop a single structure on the window. **Save as** chooses the serializer before the native destination dialog. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
+
+## Install from GitHub Releases
+
+Choose a [Desktop release](https://github.com/wxia529/acoord/releases) tagged `desktop-v*`. Verify downloads against the attached SHA256SUMS.txt.
+
+- Windows x64 offers a portable ZIP and a setup executable. Extract the ZIP before running the app. The portable build needs the WebView2 runtime.
+- On macOS, extract the universal ZIP for Intel or Apple Silicon. The app is ad hoc signed and has no Apple notarization.
+- Linux x86_64 offers DEB, RPM and AppImage. For AppImage, make the downloaded file executable before launching it.
 
 ## Workspace
 

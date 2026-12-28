@@ -105,8 +105,8 @@ Constraint management for geometry optimization:
 
 | Category | Shortcut | Action |
 |----------|----------|--------|
-| **Navigation** | Left-drag | Rotate |
-| | Right-drag | Pan |
+| **Navigation** | Shift + right-drag | Rotate |
+| | Alt + left-drag | Pan |
 | | Scroll | Zoom |
 | **Selection** | Click | Select atom |
 | | Ctrl/Cmd+click | Multi-select |

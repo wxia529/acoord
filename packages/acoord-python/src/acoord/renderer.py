@@ -7,6 +7,7 @@ import moderngl as gl
 import numpy as np
 from PIL import Image
 
+from .backend import open_context
 from .appearance import View, resolve
 from .scene import Scene, load
 from .spec import GEOMETRY as G, VESTA
@@ -180,7 +181,7 @@ def render(
     source,
     output=None,
     *,
-    backend="egl",
+    backend="auto",
     preset=None,
     save_scene=None,
     pixels_per_angstrom=None,
@@ -229,9 +230,7 @@ def render(
     if pixels_per_angstrom is not None:
         factor = 2 * pixels_per_angstrom
     scale = (factor / w, factor / h, -0.95 / extent[2])
-    ctx = gl.create_standalone_context(
-        **({} if backend == "default" else {"backend": backend})
-    )
+    ctx = open_context(backend)
     try:
         dims = (w * ss, h * ss)
         if max(dims) > ctx.info["GL_MAX_TEXTURE_SIZE"]:

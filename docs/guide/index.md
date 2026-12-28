@@ -1,13 +1,8 @@
-# Introduction
+# ACoord for VS Code
 
-Welcome to **ACoord** — Atomic Coordinate Toolkit for VS Code.
+Edit calculation inputs, inspect trajectories and analyze scalar fields in the same workspace. For model construction see [Desktop](/desktop). For scripting see [Python](/python).
 
-ACoord is a powerful extension for visualizing and editing atomic, molecular, and crystal structures directly within Visual Studio Code.
-
-## What is ACoord?
-
-ACoord provides:
-
+- **Volume Explorer** — Open the command palette and run `ACoord: Volume Explorer` to [work with grids](/volumes).
 - **Interactive 3D visualization** — Render atomic structures with full rotation, zoom, and pan controls
 - **Multi-format support** — Open and save common molecular, crystallographic, and simulation formats
 - **Editing capabilities** — Add, delete, move atoms; create and measure bonds; edit unit cells

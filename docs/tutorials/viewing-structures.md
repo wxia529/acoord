@@ -12,8 +12,8 @@ This tutorial covers the basics of viewing atomic structures in ACoord.
 
 | Action | Control |
 |--------|---------|
-| Rotate | Left-click and drag |
-| Pan | Right-click and drag |
+| Rotate | Shift + right-drag |
+| Pan | Alt + left-drag |
 | Zoom | Scroll wheel |
 | Reset | Click Reset button in toolbar |
 

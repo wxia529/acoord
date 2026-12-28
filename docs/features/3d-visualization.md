@@ -6,12 +6,12 @@ ACoord provides 3D visualization of atomic structures using Three.js (WebGL).
 
 ### Rotate View
 
-- **Left-click and drag** in empty space
+- **Shift + right-drag** in empty space
 - Rotates the camera around the structure
 
 ### Pan View
 
-- **Right-click and drag** in empty space
+- **Alt + left-drag** in empty space
 - Moves the camera horizontally/vertically
 
 ### Zoom
@@ -28,7 +28,7 @@ ACoord provides 3D visualization of atomic structures using Three.js (WebGL).
 
 ### Move Single Atom
 
-- **Left-click and drag** on an atom
+- **Shift + right-drag** on an atom
 - Moves the atom in the viewing plane
 
 ### Move Multiple Atoms

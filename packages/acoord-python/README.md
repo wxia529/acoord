@@ -1,6 +1,6 @@
-# ACoord 0.2.0
+# ACoord 0.2.1
 
-用 ModernGL 离屏渲染周期晶体和 VASP 差分电荷密度。Python API 与命令行共用同一个场景构建器和 GLSL 着色器。无需启动 VMD、Tachyon 或 VESTA。
+ACoord Python 用于批量处理周期结构和三维标量场。可以从 ASE 创建场景，读取电荷密度和静电势，计算格点差值、晶面切片与平面平均，导出 CSV 或绘制结构和等值面。命令行和 Python API 共用场景构建器，VESTA 风格可与 Desktop 和 VS Code 共享。
 
 ## 从 PyPI 安装
 
@@ -10,22 +10,25 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install acoord==0.2.0
+python -m pip install acoord==0.2.1
 python -m acoord --list-presets
 ```
 
 Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `vesta` 和 `jmol`。也可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
+
 
 ## 第一次出图
 
 把下面的代码保存为 `demo.py`，运行 `python demo.py`。ASE 会在本地创建硅晶体，当前目录会生成 800 × 800 的 `silicon.png`。
 
 ```python
+
 from ase.build import bulk
 from acoord import load, render
 
 scene = load(bulk("Si", "diamond", a=5.43, cubic=True))
 print(scene.counts)
+
 render(scene, "silicon.png", size=(800, 800), ss=2)
 ```
 
@@ -39,12 +42,15 @@ python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structur
 
 ### 渲染环境与可选依赖
 
-- 输出 PNG 需要 OpenGL 3.3。默认后端为 EGL，已在 Linux 上验证。若系统有图形桌面但 EGL 初始化失败，可尝试命令行 `--backend default` 或 Python 的 `backend="default"`。Linux 上已安装 Mesa 软件渲染驱动时可设置 `LIBGL_ALWAYS_SOFTWARE=1`。
+- 结构和等值面 PNG 需要 OpenGL 3.3。命令行默认使用 `--backend auto`，Python 默认使用 `render(scene, backend="auto")`。Windows 使用 WGL，macOS 使用系统原生后端，Linux 先尝试 EGL，创建上下文失败时尝试 X11。该选项不控制独立的 VTK 体渲染 `--volume`。
+- `acoord doctor` 或 `python -m acoord doctor` 会报告平台、依赖版本、所选后端、驱动和纹理上限，编译结构、等值面和合成着色器，检查离屏像素回读。失败时退出码为 1。
+- 可用 `--backend default` 强制使用系统默认后端，或用 `--backend egl` 强制使用 EGL。手动指定时不会自动回退。Linux 无显示器环境应安装 EGL 和 OpenGL 驱动，使用 Mesa 软件渲染时可设置 `LIBGL_ALWAYS_SOFTWARE=1`。X11 需要可用的 DISPLAY。
+- 开发者可安装 `.[iso,grids]` 并设置环境变量 `ACOORD_RENDER_TESTS=1` 后运行 `python -m unittest discover -s tests`，将结构和两种等值面渲染结果与 `tests/reference` 中的 Linux Mesa 基准图对比。
 - 仅检查解析和配位时可运行 `python -m acoord CONTCAR --save-scene scene.json`，这一步不会创建 OpenGL 上下文。
 - 绘制等值面和体渲染需要 VTK。安装包含等值面支持的版本：
 
 ```bash
-python -m pip install "acoord[iso]==0.2.0"
+python -m pip install "acoord[iso]==0.2.1"
 ```
 
 ## 内置风格
@@ -175,7 +181,7 @@ render(scene, "yvo4.png", size=(1440, 1440), ss=3)
 ### 体数据和切片
 
 ```bash
-python -m pip install "acoord[grids,iso]==0.2.0"
+python -m pip install "acoord[grids,iso]==0.2.1"
 acoord CHGCAR --channel spin --convert spin.xsf
 acoord CHGCAR --subtract CHGCAR.ref --resample 80 80 80 --convert diff.cube
 acoord LOCPOT --miller 1 1 0 --offset 1 --levels -1 0 1 -o plane.png

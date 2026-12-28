@@ -89,7 +89,7 @@ exported as different atom roles.
 
 ### Drag to Move
 
-- **Left-click and drag** on an atom to move it in the viewing plane
+- **Shift + Alt + right-drag** on an atom to move it in the viewing plane
 
 ### Precise Position
 
@@ -100,10 +100,6 @@ exported as different atom roles.
 ### Move Multiple Atoms
 
 - Select atoms, then **right-click + Shift + Alt + drag**
-
-### Rotate Selection
-
-- Select atoms, then **right-click + Shift + drag** to rotate around center
 
 ## Copying Atoms
 

@@ -38,8 +38,8 @@ Once opened, you'll see:
 
 - **3D View** — Interactive 3D rendering of your structure
 - **Navigation Controls**:
-  - Left-click + drag: Rotate
-  - Right-click + drag: Pan
+  - Shift + right-drag to rotate
+  - Alt + left-drag to pan
   - Scroll: Zoom in/out
 - **Side Panel** — Atom list, selection info, and tools
 

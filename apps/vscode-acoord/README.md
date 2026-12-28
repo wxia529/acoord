@@ -4,12 +4,11 @@
 
 > **Note**: This extension is part of the [acoord monorepo](../../README.md). For development setup, see the monorepo root.
 
-**Version:** 0.4.1
 **License:** MIT  
 **Repository:** https://github.com/wxia529/acoord  
 **Marketplace:** https://marketplace.visualstudio.com/items?itemName=wxia529.acoord
 
-Atomic Coordinate Toolkit (ACoord) is a VS Code extension for **3D visualization and editing of atomic, molecular, and crystal structures**. It combines the convenience of a code editor with powerful molecular visualization, enabling you to view, edit, and convert structure files without leaving VS Code.
+ACoord for VS Code brings structure editing, trajectory inspection and grid analysis into your calculation directory. Run **ACoord: Volume Explorer** to compare scalar fields, inspect isosurfaces or export planar averages. See the [ACoord documentation](https://wxia529.github.io/acoord/) for Desktop modeling and Python automation.
 
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
@@ -20,7 +19,7 @@ Atomic Coordinate Toolkit (ACoord) is a VS Code extension for **3D visualization
 ### Core Capabilities
 
 - **Interactive 3D Viewer** — Real-time rendering with selection, measurement, and editing
-- **16+ File Format Support** — XYZ, CIF, POSCAR, XDATCAR, OUTCAR, PDB, Gaussian, ORCA, Quantum ESPRESSO, ABACUS STRU, CASTEP, SIESTA, OpenMX, and more
+- **Structure Formats** — XYZ, CIF, POSCAR, XDATCAR, OUTCAR, PDB, Gaussian, ORCA, Quantum ESPRESSO, ABACUS STRU, CASTEP, SIESTA, OpenMX, and more
 - **Trajectory Visualization** — Frame-by-frame navigation for MD simulations and geometry optimizations
 - **Crystal Structure Tools** — Lattice editing, supercell generation, periodic bond display
 - **Advanced Display Controls** — Lighting, color schemes, projection modes, atom sizing

@@ -2,40 +2,49 @@
 
 # ACoord
 
-ACoord includes a Python package for rendering periodic structures, a desktop
-editor and a VS Code extension. The three clients share the VESTA rendering style.
+ACoord is an open-source workspace for atomistic modeling, simulation data analysis and scientific visualization. Prepare a starting structure, inspect the results of a calculation and produce comparable figures or numerical profiles.
 
-- [ACoord Desktop](apps/acoord-desktop/README.md) · Tauri 2, React and Three.js. Run `npm run desktop` to develop locally.
-- [ACoord Python](packages/acoord-python/README.md) · ASE and ModernGL. [Shared VESTA figures and verification](docs/vesta.md)
-- [Volume Explorer and grid support](docs/volumes.md) · Density, potentials, isosurfaces, Miller sections and averages.
-- [Shared models, 33 parsers and executable verification](packages/acoord-core/README.md)
-- VS Code extension: `apps/vscode-acoord`
-- Reusable Three.js renderer: `packages/acoord-3d`
-- User documentation: https://wxia529.github.io/acoord/
-- Marketplace: https://marketplace.visualstudio.com/items?itemName=wxia529.acoord
+| I want to… | Start here |
+|---|---|
+| Build a slab, choose a termination, add defects or place an adsorbate | [Desktop](docs/desktop.md) · [Build and run](apps/acoord-desktop/README.md) |
+| Edit simulation inputs, measure geometry or step through a trajectory | [VS Code guide](docs/guide/getting-started.md) · [Marketplace](https://marketplace.visualstudio.com/items?itemName=wxia529.acoord) |
+| Compare density grids, map a potential or export a planar average | [Volume Explorer and Python grid tools](docs/volumes.md) |
+| Automate figures and field analysis with ASE and Python | [Python guide](packages/acoord-python/README.md) · [PyPI](https://pypi.org/project/acoord/) |
+
+Desktop and VS Code share [structure parsers](packages/acoord-core/README.md) and a [Three.js renderer](packages/acoord-3d). Python uses ASE and ModernGL. All three support [shared VESTA figure settings](docs/vesta.md). Run energy calculations and structural relaxations in your simulation software.
+
+[Documentation](https://wxia529.github.io/acoord/) · [VS Code extension](apps/vscode-acoord)
 
 ## Python quick start
 
-With Python 3.10+ and Git, run in a virtual environment:
+Install the published package in a Python 3.10+ virtual environment.
 
 ```bash
-python -m pip install "acoord @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+python -m pip install acoord==0.2.1
 python -m acoord --list-presets
+```
+
+For grid analysis and isosurfaces, install `python -m pip install "acoord[grids,iso]"`. With a VASP potential file in the working directory, export a planar average along the normal to the ab plane and a moving average over five samples.
+
+```bash
+acoord LOCPOT --average c --window 5 --csv profile.csv
 ```
 
 Render a crystal without downloading a structure file:
 
 ```python
+
 from ase.build import bulk
 from acoord import load, render
 
 scene = load(bulk("Si", "diamond", a=5.43, cubic=True))
 print(scene.counts)
+
 render(scene, "silicon.png", size=(800, 800), ss=2)
 ```
 
 For VASP files, run `python -m acoord CONTCAR -o structure.png` in the calculation directory.
-PNG export needs OpenGL 3.3 (Linux EGL by default). See the
+Structure and isosurface PNG export requires OpenGL 3.3. ACoord 0.2.1 adds automatic selection and `acoord doctor`. It uses the native backend on Windows and macOS and tries EGL before X11 on Linux. See the
 [Python guide](packages/acoord-python/README.md) for backend options, charge density,
 and shared styles. A local checkout also supports `python -m pip install ./packages/acoord-python`
 from the repository root.
@@ -59,7 +68,7 @@ from the repository root.
   supported.
 - Export structures to other writable formats with **Save As**.
 
-## Supported Formats
+## Structure editor formats
 
 | Format | Read | Write | Notes |
 |---|---:|---:|---|
@@ -77,7 +86,7 @@ from the repository root.
 | CP2K, ABINIT, NWChem, Q-Chem, Wannier90 | yes | geometry | Save to a new file and retain source calculation settings |
 | GROMACS GRO, LAMMPS data and dump | yes | geometry | GRO and dump can carry multiple frames |
 | DFTB+ GEN, FHI-aims, xTB coord, XSF | yes | geometry | See core format notes for units and periodicity |
-| MOL/SDF V2000, MOL2, Cube | yes | no | Explicit connectivity for molecules, no Cube scalar field |
+| MOL/SDF V2000, MOL2, Cube | yes | no | Explicit connectivity for molecules. Open Cube fields in [Volume Explorer](docs/volumes.md) |
 | QCSchema, Chemical JSON, pymatgen JSON | yes | no | Selected molecular and ordered periodic geometries |
 | OpenMX DAT | yes | yes | Preserves calculation parameters and species rows |
 | CASTEP cell | yes | yes | Lattice, positions, constraints, spin/label metadata |
@@ -314,3 +323,15 @@ Large trajectories use an editor frame cache. Save As warns when the target
 format may omit populated properties such as constraints, ghost centers or
 calculation settings. See [benchmarks and validation](benchmarks/README.md)
 for reproducible host and Chromium checks, workload definitions and limitations.
+
+## Tagged builds
+
+Push a stable tag matching the corresponding package version to run its workflow. Check the release commit before pushing a tag. The following examples identify three separate release channels.
+
+| Tag example | Output |
+|---|---|
+| `v0.6.1` | VS Code extension packaged as a VSIX on GitHub Releases. Marketplace publication is separate. |
+| `desktop-v0.2.0` | Windows x64 portable ZIP and NSIS installer, Linux x86_64 AppImage, DEB and RPM, and a universal macOS ZIP. CI verifies both Intel and Apple Silicon slices. The build uses an ad hoc signature and has no Apple notarization. |
+| `python-v0.2.1` | Python wheel and source distribution published through TestPyPI and PyPI. |
+
+The [product website](https://wxia529.github.io/acoord/) and [documentation](https://wxia529.github.io/acoord/overview.html) deploy together on updates to main. Preview both with `npm run docs:dev`.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1]
+
+- Explore volumetric grids, isosurfaces, Miller sections and planar averages with ACoord: Volume Explorer.
+
 ## [0.6.0]
 
 ### Added

@@ -44,7 +44,7 @@ The Properties panel displays:
 Once atoms are selected, you can:
 
 - **Delete** — Press Delete key
-- **Move** — Drag to new position
+- **Move** — Shift + Alt + right-drag to a new position
 - **Copy** — Ctrl+C, then Ctrl+V to paste
 - **Recolor** — Use color picker in Colors panel
 
