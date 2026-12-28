@@ -1,5 +1,5 @@
 import { StructureRenderer } from './renderer.js';
-import { type StoreProvider, setStoreProvider } from '../state/provider.js';
+import { type StoreProvider } from '../state/provider.js';
 import type { RendererHandlers } from './types.js';
 import type * as THREE from 'three';
 
@@ -31,17 +31,12 @@ export interface CreateRendererOptions {
  * ```
  */
 export function createRenderer(options: CreateRendererOptions) {
-  // Inject custom state provider if provided
-  if (options.providers) {
-    setStoreProvider(options.providers);
-  }
-  
   const handlers: RendererHandlers = {
     setError: options.onError || console.error,
     setStatus: options.onStatus || (() => {}),
   };
   
-  const renderer = new StructureRenderer(handlers);
+  const renderer = new StructureRenderer(handlers, options.providers);
   renderer.init(options.canvas);
   
   // Setup camera change callback

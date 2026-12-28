@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>ACoord</title>
+  <g fill="#437FF2">
+    <path d="M512 80 886 296V728L512 944 138 728V296Z M138 296 512 512 886 296 M512 512V944" fill="none" stroke="#437FF2" stroke-width="48" stroke-linejoin="round"/>
+    <circle cx="512" cy="80" r="46"/>
+    <circle cx="886" cy="296" r="46"/>
+    <circle cx="886" cy="728" r="46"/>
+    <circle cx="512" cy="944" r="46"/>
+    <circle cx="138" cy="728" r="46"/>
+    <circle cx="138" cy="296" r="46"/>
+    <circle cx="512" cy="512" r="46"/>
+  </g><g fill="#FFFFFF">
+    <path d="M512 80 886 296V728L512 944 138 728V296Z M138 296 512 512 886 296 M512 512V944" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="round"/>
+    <circle cx="512" cy="80" r="32"/>
+    <circle cx="886" cy="296" r="32"/>
+    <circle cx="886" cy="728" r="32"/>
+    <circle cx="512" cy="944" r="32"/>
+    <circle cx="138" cy="728" r="32"/>
+    <circle cx="138" cy="296" r="32"/>
+    <circle cx="512" cy="512" r="32"/>
+  </g>
+</svg>

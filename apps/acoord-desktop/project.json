@@ -1,0 +1,14 @@
+{
+  "name": "acoord-desktop",
+  "projectType": "application",
+  "sourceRoot": "apps/acoord-desktop/src",
+  "implicitDependencies": ["acoord-3d", "acoord-core"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-script",
+      "options": { "script": "build" },
+      "outputs": ["{projectRoot}/dist"],
+      "inputs": ["production", "^production"]
+    }
+  }
+}

@@ -1,3 +1,6 @@
+import { openFigure, type FigureData } from 'acoord-3d';
+import { Vector3 } from 'three';
+import { MouseBridge } from './mouseBridge';
 import { setupWorkspace } from './ui/workspace.js';
 import { provideVSCodeDesignSystem, vsCodeButton, vsCodeDropdown, vsCodeOption, vsCodeTextField, vsCodeCheckbox, vsCodePanels, vsCodePanelTab, vsCodePanelView } from '@vscode/webview-ui-toolkit';
 import { structureStore, selectionStore, displayStore, adsorptionStore, interactionStore, applyDisplaySettings, type BoxSelectionMode } from './state';
@@ -152,7 +155,29 @@ const toolCallbacks = {
     applySelectedAtomChanges(vscode, coordinateMode),
 };
 
+let figureRequest = 0;
+const pendingFigures = new Map<number, {
+  resolve: (data: FigureData) => void;
+  reject: (reason: Error) => void;
+  timer: number;
+}>();
+
 function setupUI(): void {
+  document.getElementById('btn-vesta')?.addEventListener('click', () => openFigure({
+    apply: options => vscode.postMessage({ command: 'setViewportStyle', options }),
+    resolve: options => new Promise((resolve, reject) => {
+      const request = ++figureRequest;
+      const timer = window.setTimeout(() => {
+        pendingFigures.delete(request);
+        reject(new Error('VESTA request timed out.'));
+      }, 30000);
+      pendingFigures.set(request, { resolve, reject, timer });
+      vscode.postMessage({ command: 'requestFigure', request, options });
+    }),
+    savePng: dataUrl => vscode.postMessage({ command: 'saveRenderedImage', dataUrl, suggestedName: 'vesta.png' }),
+    saveStyle: options => vscode.postMessage({ command: 'saveFigureStyle', options }),
+  }));
+
   setupCollapsiblePanels();
   setupWorkspace();
 
@@ -291,6 +316,28 @@ function setupUI(): void {
   updateBondSelectionUI();
 }
 
+const previewPoint = new Vector3();
+const mouseBridge = new MouseBridge(
+  message => vscode.postMessage(message),
+  id => {
+    const atom = getAtomById(id);
+    if (!atom) return null;
+    const [x, y, z] = atom.position;
+    return { id, x, y, z };
+  },
+  positions => {
+    const scale = renderer.getScale() || 1;
+    for (const { id, x, y, z } of positions) {
+      updateAtomPosition(id, x, y, z);
+      renderer.updateAtomPosition(id, previewPoint.set(x * scale, y * scale, z * scale));
+    }
+    updateSelectedInputs(structureStore.currentSelectedAtom);
+    updateMeasurementDisplay();
+    updateStatusBar();
+  },
+  setError,
+);
+
 function setupInteraction(): void {
   const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 
@@ -305,6 +352,12 @@ function setupInteraction(): void {
   };
 
   initInteraction(canvas, {
+    onViewportStyle: options => vscode.postMessage({ command: 'setViewportStyle', options }),
+    onMouseEdit: (edit, finish) => mouseBridge.edit(edit, finish),
+    onMouseCancel: () => mouseBridge.cancel(),
+    onMouseBond: (a, b, remove) => vscode.postMessage({
+      command: remove ? 'deleteBond' : 'createBond', atomIds: [a, b],
+    }),
     onSelectAtom: selectHandlers.handleSelect,
     onSelectBond: selectHandlers.handleBondSelect,
     onClearSelection: () => selectHandlers.applySelection([], 'replace'),
@@ -511,6 +564,11 @@ function updateColorSchemeSelector(): void {
 function handleRenderMessage(message: RenderMessage): void {
   appTrajectory.clearPending();
   if (message.energySeries) { appTrajectory.setEnergies(message.energySeries); }
+  const prior = structureStore.currentStructure?.vesta?.options;
+  const next = message.data.vesta?.options;
+  if (prior?.boundary !== next?.boundary || prior?.style !== next?.style) {
+    interactionStore.shouldFitCamera = true;
+  }
   structureStore.currentStructure = message.data;
 
   selectionStore.selectedAtomIds = message.data.selectedAtomIds;
@@ -555,6 +613,7 @@ function handleRenderMessage(message: RenderMessage): void {
     },
     { fitCamera: interactionStore.shouldFitCamera }
   );
+  document.getElementById('canvas')?.dispatchEvent(new Event('acoord-refresh'));
   interactionStore.shouldFitCamera = false;
   updateStatusBar();
 
@@ -642,10 +701,25 @@ window.addEventListener('message', (event: MessageEvent<ExtensionToWebviewMessag
         updateBondSelectionUI();
         brushPanel.update();
         updateStatusBar();
+        document.getElementById('canvas')?.dispatchEvent(new Event('acoord-refresh'));
       }
       break;
     }
+    case 'figureReady': {
+      const task = pendingFigures.get(message.request);
+      if (task) {
+        pendingFigures.delete(message.request);
+        window.clearTimeout(task.timer);
+        if ('error' in message) task.reject(new Error(message.error));
+        else task.resolve(message.data);
+      }
+      break;
+    }
+    case 'mousePreview':
+      mouseBridge.preview(message);
+      break;
     case 'render':
+      mouseBridge.reset();
       if (message.reuseBaseGeometry) {
         message.data.renderAtoms = message.data.atoms;
         message.data.renderBonds = message.data.bonds;

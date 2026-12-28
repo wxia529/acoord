@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress';
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: 'ACoord',
-  description: 'Atomic Coordinate Toolkit for VS Code',
+  description: 'Atomic Coordinate Toolkit for Python, Desktop and VS Code',
   base: '/acoord/',
 
   head: [
@@ -11,9 +11,10 @@ export default defineConfig({
   ],
 
   themeConfig: {
-    logo: '/logo.png',
+    logo: { light: '/logo-light.svg', dark: '/logo-dark.svg' },
 
     nav: [
+      { text: 'Python', link: '/python' },
       { text: 'Home', link: '/' },
       { text: 'Guide', link: '/guide/' },
       { text: 'Tutorials', link: '/tutorials/' },

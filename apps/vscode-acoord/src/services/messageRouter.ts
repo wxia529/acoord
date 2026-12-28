@@ -1,4 +1,7 @@
+import { resolveFigure } from './figure.js';
+import { validateFigure } from 'acoord-core/vesta.js';
 import * as vscode from 'vscode';
+import { dispatchMouseEdit } from './mouseEdit.js';
 import { RenderMessageBuilder } from '../renderers/renderMessageBuilder.js';
 import { UndoManager } from '../providers/undoManager.js';
 import { TrajectoryManager } from '../providers/trajectoryManager.js';
@@ -209,6 +212,12 @@ export class MessageRouter {
       return true;
     });
 
+    this.registerTyped('mouseEdit', message => {
+      const reply = dispatchMouseEdit(this.trajectoryManager, this.undoManager, this.atomEditService, message);
+      if (reply) { void this.webviewPanel.webview.postMessage(reply); }
+      return true;
+    });
+
     this.registerTyped('moveAtom', (message) => {
       if (message.atomId) {
         this.atomEditService.moveAtom(
@@ -410,6 +419,24 @@ export class MessageRouter {
       return true;
     });
 
+    this.registerTyped('setViewportStyle', message => {
+      this.renderer.setViewportStyle(message.options);
+      return true;
+    });
+    this.registerTyped('requestFigure', message => {
+      const reply = resolveFigure(this.trajectoryManager.activeStructure, message);
+      void this.webviewPanel.webview.postMessage(reply);
+      return true;
+    });
+    this.registerTyped('saveFigureStyle', async message => {
+      validateFigure(message.options);
+      const uri = await vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.joinPath(vscode.Uri.file(this.documentUri), '..', 'vesta.acoord-style.json'),
+        filters: { 'ACoord style': ['json'] },
+      });
+      if (uri) { await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(message.options, null, 2))); }
+      return true;
+    });
     this.registerTyped('saveRenderedImage', async (message) => {
       await this.documentService.saveRenderedImage(
         message.dataUrl,

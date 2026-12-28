@@ -1,3 +1,4 @@
+import { FileRevision } from './fileRevision.js';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { Structure } from '../models/structure.js';
@@ -7,11 +8,10 @@ import type { POSCARCoordinateMode } from '../io/parsers/poscarParser.js';
 
 /**
  * Handles all file I/O for structure documents: loading, saving in-place, and
- * saving to a user-chosen destination.  The class is intentionally stateless —
- * it receives the data it needs as parameters so it can be unit-tested without
- * a running VS Code instance.
+ * saving to a user-chosen destination.
  */
 export class StructureDocumentManager {
+  private static readonly revisions = new FileRevision();
 
   /**
    * Read and parse a structure file.  Returns every frame found in the file.
@@ -20,7 +20,9 @@ export class StructureDocumentManager {
   static async load(uri: vscode.Uri): Promise<Structure[]> {
     const raw = await vscode.workspace.fs.readFile(uri);
     const content = new TextDecoder().decode(raw);
-    return FileManager.loadEditorFrames(uri.fsPath, content);
+    const frames = FileManager.loadEditorFrames(uri.fsPath, content);
+    this.revisions.remember(frames, raw);
+    return frames;
   }
 
   /**
@@ -39,10 +41,11 @@ export class StructureDocumentManager {
       );
     }
     const content = FileManager.serializeDocument(fsPath, structure, frames);
-    await vscode.workspace.fs.writeFile(
-      vscode.Uri.file(fsPath),
-      new TextEncoder().encode(content)
-    );
+    const uri = vscode.Uri.file(fsPath);
+    const bytes = new TextEncoder().encode(content);
+    this.revisions.check(frames, await vscode.workspace.fs.readFile(uri));
+    await vscode.workspace.fs.writeFile(uri, bytes);
+    this.revisions.remember(frames, bytes);
   }
 
 /**

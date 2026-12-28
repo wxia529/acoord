@@ -241,3 +241,53 @@ describe('selection patch dispatch', () => {
     expect(received).not.to.have.property('data');
   });
 });
+
+describe('VESTA figure dispatch', () => {
+  it('routes a frame as display-only data and echoes request IDs on failure', async () => {
+    const { resolveFigure } = await import('../../../services/figure.js');
+    const { parseStructure } = await import('acoord-core');
+    const { isDocumentMutationMessage } = await import('../../../providers/documentChangePolicy.js');
+    const structure = parseStructure('POSCAR','Cube\n1\n3 0 0\n0 3 0\n0 0 3\nC\n1\nDirect\n0 0 0\n');
+    const msg: import('../../../shared/protocol.js').FigureRequest = {
+      command:'requestFigure',request:42,
+      options:{format:'acoord.style/1',preset:'vesta',boundary:'closed',style:'ball-stick',view:'top',cell:true,rotate:[0,0,0]},
+    };
+    const router = new MinimalRouter();
+    const replies: unknown[] = [];
+    router.register('figureReady', reply=>{replies.push(reply);return true;});
+    router.register('requestFigure', input=>router.route(resolveFigure(structure,input as typeof msg)));
+    expect(await router.route(msg)).to.equal(true);
+    expect(replies[0]).to.have.nested.property('data.counts').deep.equal([1,8,8]);
+    await router.route({...msg,options:null});
+    expect(replies[1]).to.include({request:42,command:'figureReady'}).and.have.property('error');
+    expect(isDocumentMutationMessage(msg)).to.equal(false);
+    expect(isDocumentMutationMessage({command:'saveFigureStyle',options:msg.options})).to.equal(false);
+  });
+  it('dispatches viewport styles without changing the document or its supercell', async () => {
+    const { RenderMessageBuilder, parseStructure } = await import('acoord-core');
+    const { isDocumentMutationMessage } = await import('../../../providers/documentChangePolicy.js');
+    const frame = parseStructure('POSCAR', 'Cube\n1\n5 0 0\n0 5 0\n0 0 5\nO\n1\nDirect\n0 0 0\n');
+    frame.supercell = [2, 1, 1];
+    const renderer = new RenderMessageBuilder(frame);
+    const router = new MinimalRouter();
+    const command = 'setViewportStyle';
+    type Options = Parameters<typeof renderer.setViewportStyle>[0];
+    router.register(command, input => {
+      renderer.setViewportStyle((input as { options: Options }).options);
+      return true;
+    });
+    const options: Options = {
+      format: 'acoord.style/1', preset: 'vesta', boundary: 'closed',
+      style: 'ball-stick', view: 'top', cell: true, rotate: [0, 0, 0],
+    };
+    expect(isDocumentMutationMessage({ command, options })).to.equal(false);
+    await router.route({ command, options });
+    expect(renderer.getRenderMessage(true).data.vesta?.siteIds).to.deep.equal(Array(8).fill(frame.atoms[0].id));
+    await router.route({ command, options: { ...options, boundary: 'invalid' } });
+    expect(renderer.getRenderMessage(true).data.vesta?.options.boundary).to.equal('closed');
+    expect(renderer.getRenderMessage(true).data.supercell).to.deep.equal([1, 1, 1]);
+    await router.route({ command, options: null });
+    expect(renderer.getRenderMessage(true).data.vesta).to.equal(undefined);
+    expect(renderer.getRenderMessage(true).data.supercell).to.deep.equal([2, 1, 1]);
+  });
+});

@@ -258,11 +258,12 @@ export function applySelectionFromIds(
   }
 
   const atoms = structureStore.currentStructure.atoms;
-  const next: string[] = [];
+  // Ordered picks define the arms and moving endpoint of geometric edits.
+  const next: string[] = mode === 'ordered' ? [...nextSet].filter(id => getAtomById(id)) : [];
   for (const atom of atoms) {
     const selected = nextSet.has(atom.id);
     atom.selected = selected;
-    if (selected) { next.push(atom.id); }
+    if (selected && mode !== 'ordered') { next.push(atom.id); }
   }
   const selectedId = next.length > 0 ? next[next.length - 1] : null;
   updateAtomList(atoms, next, selectedId, vscode, callbacks);

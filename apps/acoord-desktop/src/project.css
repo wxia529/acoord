@@ -1,0 +1,16 @@
+.project-tree { max-height: 32vh; overflow: auto; flex: none; padding: 12px; }
+.project-tree details > div { padding-left: 13px; border-left: 1px solid var(--edge); }
+.project-tree summary {
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 5px 0; color: var(--muted);
+}
+.project-tree summary svg { vertical-align: middle; margin-right: 6px; color: var(--accent); }
+.project-tree details > button, .project-tree details div > button, .project-recent > button {
+  width: 100%; justify-content: flex-start; padding: 5px 7px;
+}
+.project-tree button span, .project-recent button span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.project-recent { max-height: 176px; overflow: auto; margin: 15px auto 0; max-width: 440px; }
+.project-recent h3 { margin: 3px 0 6px; justify-content: space-between; }
+.project-recent svg, .project-tree button svg { color: var(--muted); width: 14px; height: 14px; }

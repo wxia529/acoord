@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(9000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const button = name => page.getByRole('button', { name, exact: true }).click();
+  const counts = async (atoms, bonds) => {
+    await page.locator('.status').filter({ hasText: new RegExp('(^|\\D)' + atoms + ' atoms.*?\\b' + bonds + ' bonds') }).waitFor();
+  };
+  await page.goto(server.resolvedUrls.local[0]);
+  await button('Add atom');
+  await button('Add');
+  await counts(1, 0);
+  await page.getByTitle('Draw', { exact: true }).click();
+  const tools = page.locator('.drawing');
+  const tool = name => tools.getByRole('button', { name, exact: true }).click();
+  const canvas = page.locator('canvas').first();
+  const area = await canvas.boundingBox();
+  assert.ok(area);
+  const point = dx => page.mouse.click(area.x + area.width / 2 + dx, area.y + area.height / 2);
+  await tools.locator('select').selectOption('N');
+  await point(0);
+  await page.locator('.sites button').first().filter({ hasText: /^N/ }).waitFor();
+  await tools.locator('select').selectOption('O');
+  await point(120);
+  await counts(2, 0);
+  await tool('Bond');
+  await point(0);
+  await tools.locator('small').filter({ hasText: 'another atom' }).waitFor();
+  await point(120);
+  await counts(2, 1);
+  await point(120);
+  await point(0);
+  await counts(2, 0);
+  await tool('Fragment');
+  await tools.locator('select').selectOption('H₂O');
+  await tools.locator('input[type=number]').fill('90');
+  await point(-130);
+  await counts(5, 2);
+  await page.keyboard.press('Control+z');
+  await counts(2, 0);
+  await page.keyboard.press('Control+y');
+  await counts(5, 2);
+  await page.setViewportSize({ width: 840, height: 560 });
+  const panel = await tools.boundingBox();
+  const stage = await canvas.boundingBox();
+  assert.ok(panel && stage && panel.width <= stage.width && panel.height <= stage.height / 2);
+  await page.keyboard.press('Control+n');
+  await button('Draw');
+  await tools.waitFor();
+  await tool('Fragment');
+  const blank = await canvas.boundingBox();
+  await page.mouse.click(blank.x + blank.width/2,blank.y+blank.height/2);
+  await page.getByRole('tab').nth(1).waitFor();
+  await tools.waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Atom, bond, fragment drawing and undo/redo passed');
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

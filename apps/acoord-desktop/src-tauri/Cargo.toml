@@ -1,0 +1,21 @@
+[package]
+name = "acoord-desktop"
+version = "0.1.3"
+edition = "2021"
+description = "ACoord crystal and molecular structure editor"
+authors = ["ACoord"]
+license = "MIT"
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tempfile = "3"
+base64 = "0.22"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

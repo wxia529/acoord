@@ -5,10 +5,13 @@ layout: home
 hero:
   name: 'ACoord'
   text: 'Atomic Coordinate Toolkit'
-  tagline: '3D visualization and editing for atomic, molecular, and crystal structures in VS Code'
+  tagline: 'Render crystals with Python or edit structures in ACoord Desktop and VS Code'
   actions:
     - theme: brand
-      text: Get Started
+      text: Python
+      link: /python
+    - theme: alt
+      text: VS Code
       link: /guide/getting-started
     - theme: alt
       text: View on GitHub

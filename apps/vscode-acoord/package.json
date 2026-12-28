@@ -136,7 +136,33 @@
           },
           {
             "filenamePattern": "*.dat"
-          }
+          },
+          { "filenamePattern": "*.orca" },
+          { "filenamePattern": "*.cp2k" },
+          { "filenamePattern": "*.abi" },
+          { "filenamePattern": "*.nw" },
+          { "filenamePattern": "*.data" },
+          { "filenamePattern": "*.dump" },
+          { "filenamePattern": "*.lammpstrj" },
+          { "filenamePattern": "*.gro" },
+          { "filenamePattern": "*.gen" },
+          { "filenamePattern": "*.aims" },
+          { "filenamePattern": "*.win" },
+          { "filenamePattern": "*.coord" },
+          { "filenamePattern": "*.tmol" },
+          { "filenamePattern": "*.qchem" },
+          { "filenamePattern": "*.mol" },
+          { "filenamePattern": "*.sdf" },
+          { "filenamePattern": "*.mol2" },
+          { "filenamePattern": "*.xsf" },
+          { "filenamePattern": "*.qcjson" },
+          { "filenamePattern": "*.pmgjson" },
+          { "filenamePattern": "*.cjson" },
+          { "filenamePattern": "*.json" },
+          { "filenamePattern": "*.cube" },
+          { "filenamePattern": "*.cub" },
+          { "filenamePattern": "coord" },
+          { "filenamePattern": "geometry.in.next_step" }
         ]
       }
     ],
@@ -144,29 +170,29 @@
       "editor/title": [
         {
           "command": "acoord.openStructureEditor",
-          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat)$/i || resourceFilename =~ /STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
+          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
           "group": "navigation"
         },
         {
           "command": "acoord.generateBsseSet",
-          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat)$/i || resourceFilename =~ /STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
+          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
           "group": "navigation@2"
         },
         {
           "command": "acoord.generateAbacusInput",
-          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat)$/i || resourceFilename =~ /STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
+          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
           "group": "navigation@3"
         }
       ],
       "editor/context": [
         {
           "command": "acoord.generateBsseSet",
-          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat)$/i || resourceFilename =~ /STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
+          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
           "group": "acoord@1"
         },
         {
           "command": "acoord.generateAbacusInput",
-          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat)$/i || resourceFilename =~ /STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
+          "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
           "group": "acoord@2"
         }
       ]
@@ -278,6 +304,7 @@
   },
   "dependencies": {
     "@vscode/webview-ui-toolkit": "^1.4.0",
+    "acoord-core": "*",
     "acoord-3d": "*",
     "three": "0.183.2"
   },

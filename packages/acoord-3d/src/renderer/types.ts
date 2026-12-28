@@ -20,6 +20,12 @@ export interface AtomTarget {
 }
 
 export interface RendererApi {
+  getMouseData?(): Structure | undefined;
+  getNavigationControls?(): import('three/examples/jsm/controls/TrackballControls.js').TrackballControls | null;
+  getDisplayStore(): import('../state/provider.js').StoreProvider['display'];
+  getLightingStore(): import('../state/provider.js').StoreProvider['lighting'];
+  getAtomInstances?(): ReadonlyMap<string, { im: THREE.InstancedMesh; index: number }>;
+  getPickTargets?(): Iterable<AtomTarget>;
   getAtomTargets(): ReadonlyMap<string, AtomTarget>;
   pickAtom(raycaster: THREE.Raycaster): AtomTarget | undefined;
   init(canvas: HTMLCanvasElement): void;
@@ -28,14 +34,17 @@ export interface RendererApi {
   setProjectionMode(mode: 'orthographic' | 'perspective'): void;
   snapCameraToAxis(axis: string): void;
   getScale(): number;
+  getSizeScale?(): number;
+  attachReference?(group: THREE.Group): () => void;
   getRaycaster(): THREE.Raycaster;
   getMouse(): THREE.Vector2;
   getCamera(): THREE.Camera;
+  getCameraTarget?(): THREE.Vector3 | undefined;
   getAtomMeshes(): Map<string, THREE.Mesh>;
   getBondMeshes(): THREE.Mesh[];
   getDragPlane(): THREE.Plane;
   setControlsEnabled(enabled: boolean): void;
-  addOnCameraMove(callback: () => void): void;
+  addOnCameraMove(callback: () => void): void | (() => void);
   updateLighting(): void;
   updateDisplaySettings(): void;
   exportHighResolutionImage(options?: { scale?: number; longEdge?: number; transparent?: boolean }): { dataUrl: string; width: number; height: number } | null;

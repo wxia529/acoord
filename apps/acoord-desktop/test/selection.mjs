@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on('pageerror', error => { errors.push(error.message); });
+  page.on('dialog', dialog => dialog.accept());
+  const button = name => page.getByRole('button', { name, exact: true }).first().click();
+  const sites = page.locator('.sites button');
+  const dialog = page.getByRole('dialog');
+  const apply = () => dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  const panel = page.locator('section[aria-label="Selection"]');
+  const selected = async count => panel.locator('h3 span').filter({ hasText: new RegExp('^' + count + ' / ') }).waitFor();
+  const canvas = page.locator('canvas').first();
+  const pose = async () => {
+    await page.waitForTimeout(200);
+    return canvas.screenshot();
+  };
+  await page.goto(server.resolvedUrls.local[0]);
+  await button('Build crystal');
+  await button('Build');
+  await page.locator('.status').filter({ hasText: '8 atoms' }).waitFor();
+
+  await sites.nth(0).click();
+  await sites.nth(1).click({ modifiers: ['Control'] });
+  await selected(2);
+  await panel.getByText(/Distance .*Å/).waitFor();
+  await sites.nth(2).click({ modifiers: ['Control'] });
+  await panel.getByText(/Angle .*°/).waitFor();
+  await sites.nth(3).click({ modifiers: ['Control'] });
+  await panel.getByText(/Dihedral .*°/).waitFor();
+  await sites.nth(3).click({ modifiers: ['Control'] });
+  await selected(3);
+  await button('Invert selection');
+  await selected(5);
+  await button('Invert selection');
+  await selected(3);
+  await button('Select by condition');
+  await dialog.locator('select').first().selectOption('index');
+  await dialog.locator('input[name=min]').fill('2');
+  await dialog.locator('input[name=max]').fill('3');
+  await apply();
+  await selected(2);
+
+  const before = await pose();
+  await button('Move selection');
+  await dialog.locator('input[name=X]').fill('1.25');
+  await page.waitForTimeout(250);
+  await button('Cancel');
+  assert.ok(before.equals(await pose()), 'Cancelling a preview restores the previous geometry');
+  await button('Rotate selection');
+  await dialog.locator('input[name=degrees]').fill('45');
+  await apply();
+  await selected(2);
+  assert.ok(!before.equals(await pose()), 'Rotation changes the rendered selection');
+  await page.keyboard.press('Control+z');
+  await selected(0);
+
+  const rect = await canvas.boundingBox();
+  assert.ok(rect);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(rect.x + 3, rect.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width - 3, rect.y + rect.height - 3, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await selected(8);
+  await button('Invert selection');
+  await selected(0);
+  await sites.first().click();
+  await sites.nth(1).click({ modifiers: ['Control'] });
+  await button('Copy selection');
+  await button('Paste atoms');
+  await dialog.locator('input[name=X]').fill('6');
+  await apply();
+  await selected(2);
+  await page.locator('.status').filter({ hasText: '10 atoms' }).waitFor();
+  await button('Delete selection');
+  await page.locator('.status').filter({ hasText: '8 atoms' }).waitFor();
+  await page.keyboard.press('Control+z');
+  await page.locator('.status').filter({ hasText: '10 atoms' }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Ordered selection, measurements, transforms, box selection, clipboard, deletion and undo passed.');
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

@@ -1,16 +1,45 @@
+<img src="branding/ACoord-icon.svg" width="72" alt="ACoord" />
+
 # ACoord
 
-Atomic Coordinate Toolkit is a VS Code extension and TypeScript monorepo for
-viewing, editing, and converting atomic, molecular, and crystal structure files.
-It is built for users who keep simulation inputs and outputs in VS Code and want
-an interactive 3D editor without switching tools.
+ACoord includes a Python package for rendering periodic structures, a desktop
+editor and a VS Code extension. The three clients share the VESTA rendering style.
 
+- [ACoord Desktop](apps/acoord-desktop/README.md) · Tauri 2, React and Three.js. Run `npm run desktop` to develop locally.
+- [ACoord Python](packages/acoord-python/README.md) · ASE and ModernGL. [Shared VESTA figures and verification](docs/vesta.md)
+- [Shared models, 33 parsers and executable verification](packages/acoord-core/README.md)
 - VS Code extension: `apps/vscode-acoord`
 - Reusable Three.js renderer: `packages/acoord-3d`
 - User documentation: https://wxia529.github.io/acoord/
 - Marketplace: https://marketplace.visualstudio.com/items?itemName=wxia529.acoord
 
-## What You Can Do
+## Python quick start
+
+With Python 3.10+ and Git, run in a virtual environment:
+
+```bash
+python -m pip install "acoord @ git+https://github.com/wxia529/acoord.git@main#subdirectory=packages/acoord-python"
+python -m acoord --list-presets
+```
+
+Render a crystal without downloading a structure file:
+
+```python
+from ase.build import bulk
+from acoord import load, render
+
+scene = load(bulk("Si", "diamond", a=5.43, cubic=True))
+print(scene.counts)
+render(scene, "silicon.png", size=(800, 800), ss=2)
+```
+
+For VASP files, run `python -m acoord CONTCAR -o structure.png` in the calculation directory.
+PNG export needs OpenGL 3.3 (Linux EGL by default). See the
+[Python guide](packages/acoord-python/README.md) for backend options, charge density,
+and shared styles. A local checkout also supports `python -m pip install ./packages/acoord-python`
+from the repository root.
+
+## VS Code extension features
 
 - Open common molecular, crystallographic, and simulation formats directly in
   VS Code.
@@ -44,6 +73,11 @@ an interactive 3D editor without switching tools.
 | Quantum ESPRESSO input | yes | yes | `pw.x` lattices/units; preserves namelists and structure cards |
 | Quantum ESPRESSO output | yes | no | Multi-frame output parsing |
 | ABACUS STRU | yes | yes | Preserves species, orbitals, magnetism, velocity, spin extras, `X_empty` ghost species |
+| CP2K, ABINIT, NWChem, Q-Chem, Wannier90 | yes | geometry | Save to a new file and retain source calculation settings |
+| GROMACS GRO, LAMMPS data and dump | yes | geometry | GRO and dump can carry multiple frames |
+| DFTB+ GEN, FHI-aims, xTB coord, XSF | yes | geometry | See core format notes for units and periodicity |
+| MOL/SDF V2000, MOL2, Cube | yes | no | Explicit connectivity for molecules, no Cube scalar field |
+| QCSchema, Chemical JSON, pymatgen JSON | yes | no | Selected molecular and ordered periodic geometries |
 | OpenMX DAT | yes | yes | Preserves calculation parameters and species rows |
 | CASTEP cell | yes | yes | Lattice, positions, constraints, spin/label metadata |
 | CASTEP output | yes | no | Geometry optimization and trajectory output |

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><title>ACoord B5b-1</title><defs><linearGradient id="gB5b-1" x2=".65" y2="1"><stop stop-color="#263552"/><stop offset="1" stop-color="#080E1A"/></linearGradient></defs><rect x="3" y="3" width="1018" height="1018" rx="232" fill="url(#gB5b-1)" stroke="#FFFFFF" stroke-opacity=".38" stroke-width="6"/><g transform="translate(512 512) scale(.72) translate(-512 -512)"><g fill="#437FF2">
+    <path d="M512 80 886 296V728L512 944 138 728V296Z M138 296 512 512 886 296 M512 512V944" fill="none" stroke="#437FF2" stroke-width="40" stroke-linejoin="round"/>
+    <circle cx="512" cy="80" r="41"/>
+    <circle cx="886" cy="296" r="41"/>
+    <circle cx="886" cy="728" r="41"/>
+    <circle cx="512" cy="944" r="41"/>
+    <circle cx="138" cy="728" r="41"/>
+    <circle cx="138" cy="296" r="41"/>
+    <circle cx="512" cy="512" r="41"/>
+  </g><g fill="#FFFFFF">
+    <path d="M512 80 886 296V728L512 944 138 728V296Z M138 296 512 512 886 296 M512 512V944" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linejoin="round"/>
+    <circle cx="512" cy="80" r="36"/>
+    <circle cx="886" cy="296" r="36"/>
+    <circle cx="886" cy="728" r="36"/>
+    <circle cx="512" cy="944" r="36"/>
+    <circle cx="138" cy="728" r="36"/>
+    <circle cx="138" cy="296" r="36"/>
+    <circle cx="512" cy="512" r="36"/>
+  </g></g></svg>

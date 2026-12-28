@@ -127,7 +127,7 @@ describe('Edit cost and format capabilities', () => {
     const ids = FileManager.getExportOptions().map(o => o.id);
     expect(ids).to.include.members(['xyz', 'xdatcar', 'stru']);
     expect(ids).not.to.include('outcar');
-    expect(ids.filter(id => FileManager.supportsTrajectoryExport(id))).to.deep.equal(['xyz', 'xdatcar']);
+    expect(ids.filter(id => FileManager.supportsTrajectoryExport(id))).to.deep.equal(['xyz', 'xdatcar', 'dump', 'gro']);
   });
 });
 

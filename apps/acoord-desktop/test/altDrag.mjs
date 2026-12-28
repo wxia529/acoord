@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await page.addInitScript(() => localStorage.setItem('acoord.navigation', JSON.stringify({ LEFT: 2, RIGHT: 2 })));
+  await page.goto(server.resolvedUrls.local[0]);
+  await click('Build crystal');
+  await click('Build');
+  const sites = page.locator('.sites button');
+  const add = (i) => sites.nth(i).click({ modifiers: ['Control'] });
+  const canvas = page.locator('canvas').first();
+  const mouse = page.mouse;
+  const drag = async (p, dx, dy, keys = [], esc = false, button = 'left') => {
+    for (const key of keys) await page.keyboard.down(key);
+    await mouse.move(p.x, p.y);
+    await mouse.down({ button });
+    await mouse.move(p.x + dx, p.y + dy, { steps: 6 });
+    if (esc) await page.keyboard.press('Escape');
+    for (const key of keys) await page.keyboard.up(key);
+    await mouse.up({ button });
+    await page.waitForTimeout(180);
+  };
+  const undo = page.getByTitle('Undo (Ctrl+Z)');
+  const cube = page.locator('svg[aria-label="Navigation cube"]');
+  const orientation = () => cube.innerHTML();
+  await cube.locator('polygon').first().waitFor();
+  const area = await canvas.boundingBox();
+  const blank = { x: area.x + 36, y: area.y + 100 };
+  const count = () => page.locator('.sites [aria-pressed=true]').count();
+  const initial = await orientation();
+  await drag(blank, area.width - 75, area.height - 155);
+  assert.equal(await count(), 8, 'Left drag selects');
+  for (const modifier of ['Shift', 'Control']) {
+    await drag(blank, 35, 15, [modifier]);
+    assert.equal(await count(), 8, modifier + ' must preserve the selection');
+  }
+  await drag(blank, 35, 15);
+  assert.equal(await count(), 0, 'Plain drag replaces selection');
+  await drag(blank, 55, 15, ['Shift', 'Alt'], false, 'right');
+  assert.equal(await orientation(), initial);
+  assert.ok(await undo.isDisabled());
+  await click('Mouse');
+  await page.getByLabel('Left drag', { exact: true }).selectOption({ label: 'Orbit' });
+  await click('Mouse');
+  const before = await canvas.screenshot();
+  await drag(blank, 90, 30, ['Alt']);
+  assert.ok((await orientation()) === initial, 'Alt on blank space rotated the camera');
+  assert.ok(await undo.isDisabled());
+  assert.ok(!before.equals(await canvas.screenshot()), 'Alt left should pan');
+  await add(0);
+  await add(4);
+  await drag(blank, 60, 18, ['Shift', 'Alt'], false, 'right');
+  assert.ok((await orientation()) === initial, 'Shift+Alt right drag rotated the camera');
+  assert.ok(await undo.isEnabled(), 'Shift+Alt right drag should move the selection from blank space');
+  await undo.click();
+  assert.ok((await orientation()) === initial, 'Undo changed camera orientation');
+  await drag(blank, 80, 35, ['Shift'], false, 'right');
+  assert.ok((await orientation()) !== initial, 'Shift right should orbit despite custom pan binding');
+  assert.deepEqual(errors, []);
+  console.log('Alt drag ownership and camera recovery passed');
+} finally {
+  await browser.close();
+  await server.close();
+}

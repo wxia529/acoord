@@ -13,3 +13,7 @@ out
 # Logs
 *.log
 npm-debug.log*
+
+# Tauri native build outputs
+apps/acoord-desktop/src-tauri/target/
+apps/acoord-desktop/src-tauri/gen/

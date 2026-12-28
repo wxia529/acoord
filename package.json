@@ -20,7 +20,10 @@
     "package": "nx run vscode-acoord:package",
     "docs:dev": "npm --workspace acoord run docs:dev",
     "docs:build": "npm --workspace acoord run docs:build",
-    "docs:preview": "npm --workspace acoord run docs:preview"
+    "docs:preview": "npm --workspace acoord run docs:preview",
+    "desktop": "npm --workspace acoord-3d run build && npm --workspace acoord-desktop run desktop",
+    "desktop:build": "npm --workspace acoord-3d run build && npm --workspace acoord-desktop run tauri -- build",
+    "desktop:web": "npm --workspace acoord-3d run build && npm --workspace acoord-desktop run dev"
   },
   "devDependencies": {
     "nx": "^20.0.0"

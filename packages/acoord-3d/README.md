@@ -1,3 +1,5 @@
+<img src="../../branding/ACoord-icon.svg" width="72" alt="ACoord" />
+
 # acoord-3d
 
 > **Note**: This library is part of the [acoord monorepo](../../README.md). For development, use `npx nx run acoord-3d:build` or `npm run watch` from the monorepo root.

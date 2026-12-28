@@ -12,10 +12,24 @@ const ctx = await esbuild.context({
   logLevel: 'info',
 });
 
+// Bundle the shared TypeScript workspace for a standalone, dependency-free VSIX.
+const host = await esbuild.context({
+  entryPoints: ['src/extension.ts'],
+  outfile: 'out/extension.js',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+  external: ['vscode'],
+  sourcemap: true,
+  logLevel: 'info',
+});
+
 if (watch) {
-  await ctx.watch();
+  await Promise.all([host.watch(), ctx.watch()]);
   console.log('watching...');
 } else {
-  await ctx.rebuild();
+  await Promise.all([host.rebuild(), ctx.rebuild()]);
+  await host.dispose();
   await ctx.dispose();
 }

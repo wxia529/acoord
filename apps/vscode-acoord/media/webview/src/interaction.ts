@@ -1,5 +1,6 @@
 import { selectionStore, interactionStore, structureStore, type ToolType } from './state';
 import { renderer } from './renderer';
+import { bindMouse, type MouseEdit, type FigureOptions } from 'acoord-3d';
 import { Vector3, Plane, Matrix4, Quaternion } from 'three';
 import { parseElement } from './utils/element';
 import * as interactionLighting from './interactionLighting';
@@ -35,6 +36,10 @@ function isSingleLetterElement(letter: string): boolean {
 }
 
 export interface InteractionHandlers {
+  onViewportStyle(options: FigureOptions | null): void;
+  onMouseEdit(edit: MouseEdit, finish: boolean): void;
+  onMouseCancel(): void;
+  onMouseBond(first: string, second: string, remove: boolean): void;
   onSelectAtom: (atomId: string, add: boolean, preserve: boolean) => void;
   onSelectBond: (bondKey: string | null, add: boolean) => void;
   onClearSelection?: () => void;
@@ -127,6 +132,7 @@ function rotatePointAroundAxis(
 
 function setTool(tool: ToolType, canvas: HTMLCanvasElement, handlers: InteractionHandlers): void {
   interactionStore.currentTool = tool;
+  canvas.dispatchEvent(new Event('acoord-refresh'));
   updateToolButtons();
   updateStatusBar(true);
   
@@ -263,6 +269,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
   (canvas.style as CSSStyleDeclaration).outline = 'none';
 
   const pickerState = interactionLighting.pickerState;
+  const sharedSelection = (): boolean => interactionStore.currentTool === 'select' && !pickerState.activeLightPicker;
   
   setupLeftToolbar(canvas, handlers);
   
@@ -353,6 +360,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
   };
 
   canvas.addEventListener('pointerdown', (event: PointerEvent) => {
+    if (sharedSelection()) { return; }
     canvas.focus();
     if (pickerState.activeLightPicker) {
       pickerState.lightPickerDragging = true;
@@ -513,6 +521,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
   }, { signal: controller.signal });
 
   canvas.addEventListener('pointermove', (event: PointerEvent) => {
+    if (sharedSelection() && !brushStroke && !pickerState.lightPickerDragging) { return; }
     if (pickerState.activeLightPicker && pickerState.lightPickerDragging) {
       interactionLighting.applyFromEvent(event, canvas);
       return;
@@ -644,6 +653,7 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
   }, { signal: controller.signal });
 
   const endDrag = (event: PointerEvent) => {
+    if (sharedSelection() && !brushStroke && !pickerState.lightPickerDragging) { return; }
     if (brushStroke) {
       const completedStroke = brushStroke;
       brushStroke = null;
@@ -845,7 +855,9 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     renderer.setControlsEnabled(true);
     canvas.style.cursor = 'default';
   };
-  canvas.addEventListener('pointercancel', cancelDrag, { signal: controller.signal });
+  canvas.addEventListener('pointercancel', () => {
+    if (!sharedSelection() || brushStroke || pickerState.lightPickerDragging) { cancelDrag(); }
+  }, { signal: controller.signal });
 
   canvas.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -1029,6 +1041,30 @@ export function init(canvas: HTMLCanvasElement, handlers: InteractionHandlers): 
     onExportImage: handlers.onExportImage,
     onSetStatus: handlers.onSetStatus,
   };
+  const refreshMouse = (): void => { canvas.dispatchEvent(new Event('acoord-refresh')); };
+  const unbindMouse = bindMouse(canvas, renderer, {
+    enabled: sharedSelection,
+    setStyle: handlers.onViewportStyle,
+    regionMode: () => interactionStore.boxSelectionMode,
+    regionBonds: (keys, mode) => handlers.onBoxSelectBonds?.(keys, mode),
+    pickBond: handlers.onSelectBond,
+    selection: () => [...selectionStore.selectedAtomIds],
+    select: ids => {
+      handlers.onBoxSelect?.(ids, 'ordered');
+      refreshMouse();
+    },
+    pick: (id, toggle) => {
+      if (id) handlers.onSelectAtom(id, toggle, false);
+      else if (!toggle) handlers.onClearSelection?.();
+      refreshMouse();
+    },
+    edit: handlers.onMouseEdit,
+    cancel: handlers.onMouseCancel,
+    fit: () => renderer.fitCamera(),
+    bond: handlers.onMouseBond,
+    context: (x, y) => showContextMenuAt(canvas, x, y, contextMenuHandlers),
+  });
+  controller.signal.addEventListener('abort', unbindMouse, { once: true });
   setupContextMenu(canvas, contextMenuHandlers);
 }
 

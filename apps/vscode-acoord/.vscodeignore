@@ -38,3 +38,14 @@ CURRENT_ISSUES.md
 .yarnrc
 vsc-extension-quickstart.md
 **/*.vsix
+
+# Exclude stale per-module artifacts from pre-bundle builds.
+out/commands/**
+out/config/**
+out/io/**
+out/models/**
+out/providers/**
+out/renderers/**
+out/services/**
+out/shared/**
+out/utils/**

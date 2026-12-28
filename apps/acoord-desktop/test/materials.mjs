@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('dialog', dialog => dialog.accept());
+  const click = name => page.getByRole('button', { name, exact: true }).click();
+  const status = count => page.locator('.status').filter({ hasText: new RegExp('(^|\\D)' + count + ' atoms') }).waitFor();
+  const draft = count => page.locator('.live-summary').filter({ hasText: new RegExp('(^|\\D)' + count + ' atoms') }).waitFor();
+  const undo = async () => {
+    await page.keyboard.press('Control+z');
+    await status(8);
+  };
+  const crystal = async () => {
+    await click('Build crystal');
+    await click('Build');
+    await status(8);
+  };
+  await page.goto(server.resolvedUrls.local[0]);
+  await crystal();
+  await click('Adsorption');
+  await draft(9);
+  const site = page.locator('select[name=site]');
+  const options = await site.locator('option').allTextContents();
+  assert.ok(options.some(label => label.includes('Bridge')));
+  const hollow = options.findIndex(label => label.includes('Hollow'));
+  assert.ok(hollow >= 0);
+  await site.selectOption({ index: hollow });
+  await page.locator('input[name=height]').fill('2.1');
+  await click('Build');
+  await status(9);
+  await undo();
+  await click('Defects');
+  await page.locator('select[name=host]').selectOption('Si');
+  await page.locator('input[name=dopant]').fill('B');
+  await page.locator('input[name=count]').fill('2');
+  await draft(8);
+  await click('Build');
+  await page.locator('.sites button').filter({ hasText: /^B/ }).first().waitFor();
+  await undo();
+  await click('Defects');
+  await page.locator('select[name=host]').selectOption('Si');
+  await page.locator('select[name=defect]').selectOption('Vacancy');
+  await draft(7);
+  await click('Build');
+  await status(7);
+  await undo();
+  await click('Defects');
+  await page.locator('select[name=defect]').selectOption('Interstitial');
+  await draft(9);
+  await page.keyboard.press('Escape');
+  await status(8);
+  await page.keyboard.press('Control+n');
+  await crystal();
+  await click('Heterostructure');
+  await draft(16);
+  assert.match(await page.locator('select[name=match] option').first().textContent(), /0\.00%/);
+  await page.locator('input[name=gap]').fill('3.6');
+  await click('Build');
+  await status(16);
+  await undo();
+  assert.deepEqual(errors, []);
+  console.log('Adsorption, substitution, vacancy, interstitial, lattice matching and undo passed');
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

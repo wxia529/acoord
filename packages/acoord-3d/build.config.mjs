@@ -10,6 +10,7 @@ async function build() {
   const ctx = await esbuild.context({
     entryPoints: ['src/index.ts'],
     bundle: true,
+    loader: { ".glsl": "text" },
     outfile: 'dist/index.js',
     format: 'esm',
     platform: 'browser',

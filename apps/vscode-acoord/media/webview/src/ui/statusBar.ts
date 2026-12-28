@@ -1,6 +1,7 @@
 import { structureStore, selectionStore, interactionStore, trajectoryStore } from '../state';
 import { getMeasurementText } from '../utils/measurements';
 
+const selectionHint = 'Left selects · Shift/Ctrl adds · Alt+left pans · Shift+right rotates · Shift+Alt+right moves atoms';
 let statusSelectionLock = false;
 let lastStatusSelectedId: string | null = null;
 
@@ -18,7 +19,7 @@ export function setError(message: string): void {
 export function setStatus(message: string): void {
   const hintEl = document.getElementById('status-hint') as HTMLElement | null;
   if (hintEl) {
-    hintEl.textContent = message || 'Move: Shift+Alt+drag | Add: type element';
+    hintEl.textContent = message || selectionHint;
   }
 }
 
@@ -62,13 +63,13 @@ function updateModeDisplay(modeEl: HTMLElement, hintEl: HTMLElement | null): voi
       hintEl.textContent = `Adding ${interactionStore.addingAtomElement} atoms - Click to place, Esc to cancel`;
     } else {
       const hints: Record<string, string> = {
-        select: 'Click atom to select, drag empty for box select',
+        select: selectionHint,
         move: 'Click and drag atom to move',
         box: 'Drag to create selection box',
         add: 'Type element symbol, then click to place',
         delete: 'Click atom or bond to delete',
       };
-      hintEl.textContent = hints[tool] || 'Move: Shift+Alt+drag | Add: type element';
+      hintEl.textContent = hints[tool] || selectionHint;
     }
   }
 }

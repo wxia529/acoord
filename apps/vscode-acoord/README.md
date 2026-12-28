@@ -1,3 +1,5 @@
+<img src="media/acoord-icon.png" width="72" alt="ACoord" />
+
 # ACoord
 
 > **Note**: This extension is part of the [acoord monorepo](../../README.md). For development setup, see the monorepo root.
@@ -146,16 +148,26 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for detailed architecture and contribution 
 
 | Action | Method |
 |--------|--------|
-| **Rotate view** | Left mouse drag in empty space |
-| **Pan view** | Middle mouse drag or right mouse drag |
-| **Zoom** | Mouse wheel |
+| **Rotate view** | Shift+right drag |
+| **Pan view** | Alt+left drag |
+| **Zoom** | Mouse wheel at the pointer or middle drag |
 | **Select atom** | Click an atom in the canvas |
-| **Multi-select** | Ctrl/Cmd+click to add atoms |
-| **Box select** | Shift+drag in empty space |
-| **Move atoms** | Shift+drag selected atoms |
+| **Multi-select** | Shift or Ctrl/Cmd+click to add atoms |
+| **Box select** | Left drag |
+| **Move atoms** | Shift+Alt+right drag an atom or drag the XY, YZ or XZ handle |
 | **Delete atoms** | Press Delete/Backspace |
 | **Add atom** | Choose **Add** (`A`) and an element, or use **Quick Add** |
 | **Pull out an atom** | Choose **Add**, then drag from an existing atom and release |
+
+### Shared mouse controls
+
+Choose Select and open **Mouse** in the lower right of the canvas. ACoord Desktop and the extension use the same gesture defaults. Each host stores preferences locally.
+
+- Double-click an atom to focus it. Press P to pick a pivot, or use **Center on selection**. Use the cube to align the camera. The arrows and [ / ] keys revisit camera poses independently of geometry undo.
+- Left-drag with Box, Lasso, Brush or Sphere. Shift or Ctrl/Cmd adds to the selection and Shift+Alt+left subtracts. Alt+left pans and Shift+right rotates. Visible centers checks whether another atom covers the projected center. Sphere uses a 3D radius around the starting point.
+- Hold Shift+Alt before dragging with the right button to move an atom. Drag from empty space to move the current selection without rotating the camera. Snap to a 0.1 Å grid or a lattice point, or use 15° angle steps. Release to commit once. Escape cancels.
+- Click a bond to select its endpoints. Use the bond button to create or remove a bond. Select two to four sites in order and drag the distance, angle or dihedral handle horizontally to move the last atom. Check nearby bonds before saving.
+- Trackpad mode maps scrolling to pan. Pinch zoom, touch rotation and six-axis controllers depend on the host input APIs. Supported controllers use Gamepad or an explicitly authorized WebHID connection.
 
 ### Measurement
 

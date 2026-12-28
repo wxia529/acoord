@@ -184,9 +184,7 @@ export class DocumentService {
     renderer: RenderMessageBuilder
   ): Promise<void> {
     try {
-      const fileContent = await vscode.workspace.fs.readFile(vscode.Uri.file(key));
-      const content = new TextDecoder().decode(fileContent);
-      const updatedFrames = FileManager.loadEditorFrames(key, content);
+      const updatedFrames = await StructureDocumentManager.load(vscode.Uri.file(key));
       
       if (!updatedFrames || updatedFrames.length === 0) {
         return;

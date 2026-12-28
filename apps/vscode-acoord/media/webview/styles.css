@@ -996,7 +996,9 @@ button { font-family: inherit; }
   display: flex; align-items: center;
 }
 .wordmark { letter-spacing: -.35px; font-size: 15px; gap: 7px; padding-right: 14px; }
-.wordmark svg { width: 23px; height: 23px; color: var(--accent); }
+.wordmark svg { width: 23px; height: 23px; }
+.wordmark svg > g:first-child { display: none; }
+body:is(.vscode-light, .vscode-high-contrast-light) .wordmark svg > g:first-child { display: inline; }
 .history { padding-left: 10px; border-left: 1px solid var(--edge); gap: 2px; }
 #toolbar button, #left-toolbar button, #view-axes button, #inspector-head button, #playback button, #energy-min {
   background: transparent; color: var(--ink); border: 0; border-radius: 5px; padding: 6px 9px;

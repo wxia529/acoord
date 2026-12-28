@@ -37,3 +37,6 @@ export type {
 } from './types/wire.js';
 
 export { debounce, throttle } from './utils/performance.js';
+export { bindMouse, type MouseHost, type MouseEdit } from './mouse.js';
+export { renderFigure, type FigureData, type FigureOptions } from './figure.js';
+export { openFigure } from './figureDialog.js';

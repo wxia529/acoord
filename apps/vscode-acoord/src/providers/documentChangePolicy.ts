@@ -42,12 +42,15 @@ const DOCUMENT_MUTATION_COMMANDS = new Set<WebviewCommand>([
  * dirty in VS Code.
  */
 export function isDocumentMutationMessage(message: WebviewToExtensionMessage): boolean {
+  if (message.command === 'mouseEdit') { return message.finish === true; }
   return DOCUMENT_MUTATION_COMMANDS.has(message.command);
 }
 
 /** Capture just the affected rows for edits that cannot change topology. */
 export function captureMutation(frame: Structure, message: WebviewToExtensionMessage): unknown {
   switch (message.command) {
+    case 'mouseEdit':
+      return message.edit.ids.map(id => frame.getAtom(id)?.toJSON());
     case 'moveAtom':
       return frame.getAtom(message.atomId)?.toJSON();
     case 'setAtomsPositions':

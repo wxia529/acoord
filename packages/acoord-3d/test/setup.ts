@@ -1,3 +1,5 @@
+import { register } from 'node:module';
+register('./glsl-loader.mjs', import.meta.url);
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {

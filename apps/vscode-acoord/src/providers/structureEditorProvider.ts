@@ -58,6 +58,7 @@ class EditorSession {
   displaySettings?: DisplaySettings;
   energySource?: Structure[];
   dragging = false;
+  localEdits = 0;
   
   getColorScheme() {
     return this.renderer.getColorScheme();
@@ -171,6 +172,8 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       displaySettings
     );
 
+    if (document.backupFrames) { session.localEdits = 1; }
+
     // Set up displayConfigService session ref
     displayConfigService.setSessionRef(session);
 
@@ -220,8 +223,12 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
           return;
         }
         try {
-          const content = savedDoc.getText();
-          const updatedFrames = FileManager.loadEditorFrames(session.document.uri.fsPath, content);
+          if (session.localEdits || session.dragging) {
+            void vscode.window.showWarningMessage('Source changed. ACoord kept your edits. Save As or reload the source.');
+            return;
+          }
+          const updatedFrames = await StructureDocumentManager.load(savedDoc.uri);
+          if (session.localEdits || session.dragging) { return; }
           if (!updatedFrames || updatedFrames.length === 0) {
             return;
           }
@@ -266,6 +273,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
     }
 
     const isPreviewDrag =
+      (message.command === 'mouseEdit' && !message.finish) ||
       (message.command === 'moveAtom' && message.preview === true) ||
       (message.command === 'moveGroup' && message.preview === true) ||
       (message.command === 'setAtomsPositions' && message.preview === true);
@@ -300,7 +308,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       if (message.command === 'getState') {
         session.energySource = undefined;
       }
-      if (['copySelection', 'saveRenderedImage', 'saveStructureAs', 'openSource', 'reloadStructure', 'loadColorScheme'].includes(message.command)) {
+      if (['requestFigure', 'saveFigureStyle', 'copySelection', 'saveRenderedImage', 'saveStructureAs', 'openSource', 'reloadStructure', 'loadColorScheme'].includes(message.command)) {
         return;
       }
       if (message.command === 'endDrag') {
@@ -381,6 +389,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
   }
 
   private notifyDocumentChanged(session: EditorSession, label: string = 'Structure modified'): void {
+    session.localEdits++;
     this._onDidChangeCustomDocument.fire({
       document: session.document,
       undo: async () => {
@@ -417,7 +426,11 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
   ): Thenable<void> {
     const session = this.findSessionByDocument(document);
     if (session) {
-      return session.documentService.saveStructure(session.document.uri.fsPath, session.trajectoryManager.activeStructure, session.trajectoryManager.frames);
+      const revision = session.localEdits;
+      return session.documentService.saveStructure(session.document.uri.fsPath, session.trajectoryManager.activeStructure,
+        session.trajectoryManager.frames).then(() => {
+        if (session.localEdits === revision) { session.localEdits = 0; }
+      });
     }
     return Promise.resolve();
   }
@@ -503,6 +516,7 @@ export class StructureEditorProvider implements vscode.CustomEditorProvider<Stru
       }
       const idx = TrajectoryManager.defaultFrameIndex(updatedFrames);
       session.trajectoryManager.set(updatedFrames, idx);
+      session.localEdits = 0;
       session.undoManager.clear();
       session.renderer.setStructure(updatedFrames[idx]);
       session.renderer.setShowUnitCell(!!updatedFrames[idx].unitCell);

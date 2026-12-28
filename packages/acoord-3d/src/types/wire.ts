@@ -4,6 +4,7 @@
 export interface WireAtom {
   id: string;
   element: string;
+  fractionalPosition?: [number,number,number];
   color: string;
   position: [number, number, number];
   radius: number;
@@ -27,6 +28,7 @@ export interface WireBond {
   color2?: string;
   selected?: boolean;
   periodicStub?: true;
+  displayOnly?: boolean;
 }
 
 export interface WireUnitCellEdge {
@@ -87,6 +89,9 @@ export interface WireDisplaySettings {
 }
 
 export interface WireRenderData {
+  /** Display-only images. siteIds maps each instance to its editable atom. */
+  vesta?: import('../figure.js').FigureData & { siteIds: string[]; options: import('../figure.js').FigureOptions };
+  viewportWarning?: string;
   atoms: WireAtom[];
   bonds: WireBond[];
   renderAtoms: WireAtom[];

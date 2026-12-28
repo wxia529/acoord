@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1480, height: 940 } });
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+  const click = name => page.getByRole('button', { name, exact: true }).click();
+  await page.goto(server.resolvedUrls.local[0]);
+  await click('Build crystal');
+  await click('Build');
+  await click('Display style');
+  const panel = page.locator('.display-controls');
+  await panel.waitFor();
+  const section = title => panel.locator('summary').filter({ hasText: title }).click();
+  const frame = async () => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    return page.locator('canvas').first().screenshot();
+  };
+  const original = await frame();
+  const modes = panel.locator('select').nth(1);
+  await modes.selectOption('Space filling');
+  assert.ok(!original.equals(await frame()));
+  await modes.selectOption('Ball and stick');
+  await panel.getByLabel('Atom color').fill('#fb3434');
+  await panel.getByLabel('Opacity', { exact: true }).fill('0.5');
+  await click('Hide atoms');
+  await click('Show hidden atoms');
+  await section('Element pair bonds');
+  await click('Set cutoff');
+  await section('Lighting and quality');
+  await panel.getByLabel('Quality').selectOption('High');
+  await section('Periodic images');
+  await panel.getByLabel('±a').fill('1');
+  await section('Coordination polyhedra');
+  await panel.getByLabel('Show polyhedra').check();
+  await section('Crystal guides');
+  await panel.getByLabel('Miller plane (hkl)').check();
+  await panel.getByLabel('Direction [uvw]').check();
+  const styled = await frame();
+  if (process.env.SNAPSHOT_DIR) await page.screenshot({path:process.env.SNAPSHOT_DIR+"/phase5A-display.png"});
+  assert.ok(!styled.equals(original));
+  await click('Save preset');
+  await click('Reset display');
+  await panel.getByLabel('Appearance preset').selectOption('Saved preset');
+  assert.equal(await panel.getByLabel('±a').inputValue(), '1');
+  assert.equal(await panel.getByLabel('Direction [uvw]').isChecked(), true);
+  await frame();
+  await click('Reset display');
+  await frame();
+  assert.deepEqual(errors, []);
+  console.log('Display style settings and rendering passed');
+} finally {
+  await browser.close();
+  await server.close();
+}

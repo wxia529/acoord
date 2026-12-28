@@ -1,0 +1,25 @@
+{
+  "name": "acoord-core",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builders": "./src/builders.ts",
+    "./cluster": "./src/cluster.ts",
+    "./nanotube": "./src/nanotube.ts",
+    "./slab": "./src/slab.ts",
+    "./mouseEdit": "./src/mouseEdit.ts",
+    "./*.js": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "mocha --import=tsx 'test/**/*.test.mts'",
+    "test:sources": "node --import tsx test/sourceChecks.mts",
+    "build": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0",
+    "mocha": "^10.8.2",
+    "chai": "^5.1.2"
+  }
+}
