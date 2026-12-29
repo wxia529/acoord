@@ -1,7 +1,5 @@
 name: Development Build
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
     inputs:
       target:
@@ -16,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run Development Build for 9X testing')
+    if: github.ref_type == 'branch'
     uses: ./.github/workflows/package.yml
     with:
-      target: ${{ inputs.target || 'all' }}
+      target: ${{ inputs.target }}
