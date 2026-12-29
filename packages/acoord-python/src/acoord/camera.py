@@ -95,8 +95,11 @@ class Camera:
             center.shape != (3,)
             or not np.isfinite(center).all()
             or rot.shape != (3, 3)
+            or not np.isfinite(rot).all()
             or not np.allclose(rot.T @ rot, np.eye(3), atol=1e-8, rtol=0)
-            or np.linalg.det(rot) <= 0
+            # For an orthonormal frame, the scalar triple product gives the
+            # handedness without a LAPACK factorization during camera replay.
+            or np.dot(np.cross(rot[0], rot[1]), rot[2]) <= 0
         ):
             raise ValueError("Expected a finite center and right-handed orthonormal rotation")
         for key in ("pixels_per_angstrom", "half_depth"):

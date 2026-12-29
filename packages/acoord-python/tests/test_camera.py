@@ -17,6 +17,18 @@ CIF = Path(__file__).resolve().parents[1] / "examples" / "cumof.cif"
 
 
 class CameraGeometry(unittest.TestCase):
+    def test_rotation_handedness_on_replay(self):
+        rotation = ((0, 0, 1), (1, 0, 0), (0, 1, 0))
+        with np.errstate(invalid="raise", divide="raise"):
+            camera = Camera((200, 120), (0, 0, 0), rotation, 10, 5)
+            data = json.loads(json.dumps(camera.to_dict()))
+            self.assertEqual(Camera(**data), camera)
+            for invalid in (rotation[::-1], np.diag([1, 1, 2]), np.diag([1, 1, np.inf])):
+                with self.subTest(rotation=invalid), self.assertRaisesRegex(
+                    ValueError, "right-handed orthonormal"
+                ):
+                    Camera(**{**data, "rotation": invalid})
+
     def test_small_camera_keeps_space_for_crystal(self):
         scene = load(Atoms("He", positions=[[5, 5, 5]], cell=[10] * 3, pbc=True))
         camera = Camera.fit([scene], size=(64, 64))
