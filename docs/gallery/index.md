@@ -1,18 +1,20 @@
 # Gallery
 
-Explore seven figures rendered with ACoord Python. Open the code below each preview to reproduce the figure as a PNG.
+All seven figures use ACoord Python’s default depth fog. Compare the two orange rims of the nanotube with the orange boundary atoms in the top view of graphene. The far rim fades with distance, while the flat sheet stays clear.
+
+Expand the Python example below each preview to render a PNG.
 
 <details>
 <summary>Run the examples locally</summary>
 
-Use Python 3.10+ and OpenGL 3.3. Install ACoord Python in a virtual environment. The benzene example uses the optional `iso` extra for surface extraction.
+Use Python 3.10+ and OpenGL 3.3. To match these previews, install the Python package from the same checkout as this page. Run the commands below in a virtual environment from the repository root. The benzene example uses the optional `iso` extra for surface extraction.
 
 ```sh
-python -m pip install "acoord[iso]==0.3.0"
+python -m pip install "./packages/acoord-python[iso]"
 python -m acoord doctor
 ```
 
-Run the Cu-MOF example and the optional nanotube script from the repository root so they can find the example files. The other code blocks run in any writable directory. For a larger export, increase both values in `size` by the same factor.
+Run the examples from the repository root so the Cu-MOF input and nanotube script are available. For a larger export, increase both values in `size` by the same factor.
 
 </details>
 
@@ -42,10 +44,7 @@ tube.style(coordination=2, color="#F47C37", radius=0.345)
 render(
     tube, "nanotube.png", projection="perspective", fov=38,
     rotate=(0, -45, 22), size=(1920, 1280), ss=2,
-    appearance=Style(
-        bonds={"radius": 0.093},
-        lighting={"fog_rate": 0.78, "fog_start": 0.27},
-    ),
+    appearance=Style(bonds={"radius": 0.093}),
 )
 ```
 

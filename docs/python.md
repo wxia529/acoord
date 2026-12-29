@@ -2,6 +2,8 @@
 
 Try the [carbon nanotube example](/gallery/#carbon-nanotube) to explore perspective projection, or browse the [gallery](/gallery/) for crystals, periodic bonds and signed isosurfaces.
 
+The [Gallery setup instructions](/gallery/) use the repository checkout to match the figures. The default depth fog keeps nearby atoms clear and fades distant ones. To disable it, pass `appearance=Style(fog="none")` to `render` after importing `Style` from `acoord`.
+
 Install the published package in a Python 3.10+ virtual environment.
 
 ```bash

@@ -1166,6 +1166,32 @@
         "color": "auto"
       }
     },
+    "fog": {
+      "depth": {
+        "mode": "depth",
+        "strength": 0.5,
+        "clear_zone": 0.15,
+        "start": 0.428,
+        "volume_strength": 0.012,
+        "volume_start": 0.5
+      },
+      "classic": {
+        "mode": "classic",
+        "strength": 0.3,
+        "clear_zone": 0.15,
+        "start": 0.428,
+        "volume_strength": 0.012,
+        "volume_start": 0.5
+      },
+      "none": {
+        "mode": "none",
+        "strength": 0,
+        "clear_zone": 0.15,
+        "start": 0.428,
+        "volume_strength": 0.012,
+        "volume_start": 0.5
+      }
+    },
     "lighting": {
       "vesta": {
         "ambient": 0.3,
@@ -1314,6 +1340,7 @@
         "radii": "acoord",
         "spacefill": "ase"
       },
+      "fog": "depth",
       "lighting": "acoord",
       "bonds": "acoord",
       "cell": "acoord",
@@ -1335,6 +1362,7 @@
         "radii": "vesta",
         "spacefill": "vesta"
       },
+      "fog": "classic",
       "lighting": "vesta",
       "bonds": "vesta",
       "cell": "vesta",

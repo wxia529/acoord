@@ -19,10 +19,7 @@ def make_tube():
     return scene.configure(
         projection="perspective",
         ss=2,
-        appearance=Style(
-            bonds={"radius": 0.093},
-            lighting={"fog_rate": 0.78, "fog_start": 0.27},
-        ),
+        appearance=Style(bonds={"radius": 0.093}),
     )
 
 

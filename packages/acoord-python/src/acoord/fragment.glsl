@@ -1,6 +1,9 @@
 in vec3 n,col,viewPosition;
 uniform float gloss,fog_rate,fog_start,ambient,diffuse,shininess;
 uniform float inverseSpan,curvature;
+#ifdef ACOORD_DEPTH_FOG
+in float fogWeight;
+#endif
 out vec4 frag;
 #ifdef ACOORD_SATIN
 vec3 illuminate(vec3 N, vec3 H);
@@ -26,6 +29,10 @@ void main(){
 #else
     vec3 c=col*(ambient+diffuse*max(N.z,0.))+gloss*pow(max(dot(N,H),0.),shininess);
 #endif
+#ifdef ACOORD_DEPTH_FOG
+    float fog=fogWeight;
+#else
     float fog=clamp(fog_rate*(fog_start-viewPosition.z*inverseSpan),0.,1.);
+#endif
     frag=vec4(gloss<0.?col:mix(min(c,vec3(1.)),vec3(1.),fog),1.);
 }

@@ -30,16 +30,56 @@ from .styles import rgb
 __all__ = ["FRAG", "SHADE", "Light", "render", "render_layers"]
 
 
+def _diameter(points):
+    """Exact maximum separation, with bounded temporary storage even for large sheets."""
+    from scipy.spatial import ConvexHull, QhullError
+    from scipy.spatial.distance import cdist, pdist
+
+    if len(points) > 1024:
+        # A diameter connects hull vertices. Project flat sheets before running Qhull.
+        centered = points - points.mean(axis=0)
+        _, singular, axes = np.linalg.svd(centered, full_matrices=False)
+        rank = np.count_nonzero(singular > singular[0] * 1e-12)
+        if rank < 2:
+            return np.ptp(centered @ axes[0])
+        try:
+            points = points[ConvexHull(centered @ axes[:rank].T).vertices]
+        except QhullError:
+            pass  # Nearly degenerate geometry can still be measured block by block.
+    if len(points) <= 1024:
+        return pdist(points).max(initial=0.0)
+    blocks = [points[i : i + 1024] for i in range(0, len(points), 1024)]
+    return max(cdist(a, b).max() for i, a in enumerate(blocks) for b in blocks[i:])
+
+
+def _depth_weights(pos, visible, config):
+    """D5d uses visible atom centers in camera space, independent of vacuum and zoom."""
+    fog = config.get("fog", {})
+    if fog.get("mode") != "depth":
+        return None
+    points = pos[visible]
+    weights = np.zeros(len(pos))
+    if len(points) > 1 and np.ptp(points[:, 2]) > 0:
+        span = max(_diameter(points), 1e-9)
+        depth = points[:, 2].max() - points[:, 2]
+        weights[visible] = np.clip(fog["strength"] * (depth / span - fog["clear_zone"]), 0, 1)
+    return weights
+
+
 def _objects(
-    scene, pos, radii, box, sticks, show_cell, colors, visible, cell_edges=None, config=None
+    scene, pos, radii, box, sticks, show_cell, colors, visible, cell_edges=None, config=None, weights=None
 ):
     spheres = [
         np.concatenate([p, (np.eye(3) * r).ravel(), c])
         for p, r, c, show in zip(pos, radii, colors, visible)
         if show
     ]
+    if weights is not None and spheres:
+        w = weights[visible]
+        spheres = np.column_stack((spheres, w, w))
     yield spheres, scene.material.gloss, True
     rods = []
+    rod_weights = []
     lines = []
     calibrated = scene.material.curvature > 0
     split_weight = G["splitWeight"] if calibrated else 0.45
@@ -68,6 +108,9 @@ def _objects(
             0.5 + split_weight * (radii[i] - radii[j]) / np.linalg.norm(vec), 0.01, 0.99
         )
         m = p + vec * fraction
+        if weights is not None:
+            mid = (1 - fraction) * weights[i] + fraction * weights[j]
+            rod_weights.extend(((weights[i], mid), (mid, weights[j])))
         rods.extend(
             [
                 _rod(p, m, radius, fixed or colors[i]),
@@ -82,6 +125,8 @@ def _objects(
             width, ink = config["cell"]["width"], rgb(config["cell"]["color"])
         for i, bit in _framing.cell_edges(box, (1, 2, 4)):
             lines.append(_rod(box[i], box[i | bit], width, ink))
+    if rod_weights:
+        rods = np.column_stack((rods, rod_weights))
     yield rods, scene.material.bond_gloss, False
     yield lines, -1.0, False
 
@@ -414,7 +459,9 @@ def _render(
         base_factor = camera.pixels_per_angstrom * 2
         half_depth = camera.half_depth
 
-    def objects(ppa):
+    weights = _depth_weights(pos, visible, config)
+
+    def objects(ppa, *, picking=False):
         cell_edges = _cell_edges(box, ppa) if cell and _cell_edges else None
         return _objects(
             scene,
@@ -427,6 +474,7 @@ def _render(
             visible,
             cell_edges,
             config if custom else None,
+            weights=None if picking else weights,
         )
 
     def draw(fit):
@@ -473,6 +521,7 @@ def _render(
                     tint,
                     enabled,
                     config=values if other.appearance_doc else None,
+                    weights=_depth_weights(points, enabled, values),
                 )
                 _paint(
                     ctx,
@@ -573,7 +622,7 @@ def _render(
 
         def groups():
             ppa = camera.pixels_per_angstrom
-            for items, _, sphere in objects(ppa):
+            for items, _, sphere in objects(ppa, picking=True):
                 yield items, sphere, sphere
             if cell and _cell_nodes:
                 yield _cell_nodes(box, ppa), True, False

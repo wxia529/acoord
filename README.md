@@ -11,7 +11,14 @@ ACoord is an open-source toolkit for atomistic modeling, simulation data analysi
 </p>
 
 <p align="center">
-  Carbon nanotube · Rutile TiO₂ · Benzene π model<br>
+  <a href="docs/gallery/index.md#gold-cluster"><img src="docs/gallery/gold.webp" width="24%" alt="Space-filling Au₅₅ cluster" /></a>
+  <a href="docs/gallery/index.md#copper-framework"><img src="docs/gallery/cumof.webp" width="24%" alt="Copper framework with periodic bonds" /></a>
+  <a href="docs/gallery/index.md#molybdenum-disulfide"><img src="docs/gallery/mos2.webp" width="24%" alt="Side view of a MoS₂ bilayer" /></a>
+  <a href="docs/gallery/index.md#graphene"><img src="docs/gallery/graphene.webp" width="24%" alt="Graphene supercell viewed from above" /></a>
+</p>
+
+<p align="center">
+  Carbon nanotube · Rutile TiO₂ · Benzene π model · Au₅₅ · Cu-MOF · MoS₂ · Graphene<br>
   <strong><a href="docs/gallery/index.md">View the full gallery and Python examples →</a></strong>
 </p>
 

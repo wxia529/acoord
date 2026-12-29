@@ -2,6 +2,8 @@
 
 ACoord Python 用于渲染周期晶体、非周期分子、原子轨迹和三维标量场。可以从 ASE 创建场景，读取电荷密度和静电势，计算格点差值、晶面切片与平面平均，导出 CSV 或绘制结构和等值面。命令行和 Python API 共用场景构建器，VESTA 风格可与 Desktop 和 VS Code 共享。
 
+[查看 Gallery 的七个渲染示例](https://wxia529.github.io/acoord/gallery/)，包括透视碳纳米管、金红石、苯的模型等值面、金团簇、Cu-MOF、双层 MoS₂ 和石墨烯。要复现本仓库的默认深度雾化效果，请在仓库根目录安装 `python -m pip install "./packages/acoord-python[iso]"`。
+
 ## 从 PyPI 安装
 
 需要 Python 3.10 或更高版本。建议在新虚拟环境中安装。只使用 Python 时无需 Node.js、Rust、VS Code 或桌面应用。
@@ -626,6 +628,22 @@ scene.save("paper-scene.json")
 - `lighting.ao` 和 `lighting.spacefill_ao` 分别控制两种模型的环境光遮蔽。VESTA 默认使用正面光，启用遮蔽或改变光向会使用方向光着色。`cell` 的 `screen` 模式用像素线宽，`world` 模式用 Å 表示圆柱半径。`axes.visible = False` 可关闭坐标轴。
 - 原子覆盖按元素、位点、周期镜像、显示索引依次生效。同级后写的字段优先，已有的 `scene.style(...)` 最后应用。索引从 0 开始。可用 `scene.add_image(0, (2,0,0))` 添加周期像，再用 `paper.override(site=0, image=[2,0,0], visible=False)` 单独隐藏。用 `paper.override(bond=0, color="#406080", radius=0.12)` 设置指定键。依赖索引的规则只适合对应结构。
 - `acoord.style/2` 的 Linked 保存基准预设和显式配置，Frozen 保存解析后的 118 元素表、模型标识和参数。加载 Frozen 后重置会回到冻结值。场景 `acoord/1` 内嵌冻结外观。旧 `acoord.style/1` 可用 `Style.load` 提取可复用外观，用 `load_figure` 还原原来的边界和视角。Desktop 和 VS Code 当前仍使用旧版风格文件。
+
+### 独立设置雾化
+
+ACoord 默认采用 `depth`（D5d）。以当前显示的最近原子中心为起点，以显示原子中心的最大间距为尺度。前 15% 保持原色，之后按深度线性混入白色。正视单层结构时所有原子都保持清晰。每个球使用一个权重，实线键在两端原子间连续过渡。晶胞、坐标轴和等值面本身不参与雾化。
+
+```python
+paper = Style("vesta")
+paper.fog.use("depth")       # 保留 VESTA 的配色和灯光
+paper.fog.strength = 0.50    # 非负，控制保护区之后的淡化速度
+paper.fog.clear_zone = 0.15  # 取值 0 到 1
+render(scene, "depth.png", appearance=paper)
+paper.fog.mode = "none"      # 关闭雾化
+paper.fog.reset()            # 恢复当前预设的雾化
+```
+
+VESTA 和 Jmol 默认使用 `classic`，按片元深度计算。普通场景的 `strength` 和 `start` 为 0.30 和 0.428，包含等值面时使用 `volume_strength` 和 `volume_start`，分别为 0.012 和 0.5。用 `Style("acoord", fog="classic")` 可单独切换到这套参数。旧冻结配置和旧场景沿用原有雾化。
 
 ### 独立设置多个等值面
 

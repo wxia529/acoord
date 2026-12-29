@@ -131,18 +131,20 @@ def _geometry(ctx, program, sphere):
     idx = np.arange(data.size // 3).reshape(-1, stride)[:-1, :-1].reshape(-1, 1)
     faces = idx + [0, 1, stride, 1, stride + 1, stride]
     instances = ctx.buffer(reserve=60, dynamic=True)
+    depth = "depthFog" in program
     vao = ctx.vertex_array(
         program,
         [
             (ctx.buffer(data.astype("f")), "3f", "local"),
             (
                 instances,
-                "3f 3f 3f 3f 3f /i",
+                "3f 3f 3f 3f 3f 2f /i" if depth else "3f 3f 3f 3f 3f /i",
                 "origin",
                 "x",
                 "y",
                 "z",
                 "tint",
+                *(("depthFog",) if depth else ()),
             ),
         ],
         ctx.buffer(faces.astype("i")),
@@ -158,6 +160,9 @@ def _instances(ctx, program, items, sphere):
         ctx.extra[key] = _geometry(ctx, program, sphere)
     vao, instances = ctx.extra[key]
     data = np.asarray(items, "f")
+    if "depthFog" in program and data.shape[1] == 15:
+        # Cell edges and nodes stay clear.
+        data = np.pad(data, ((0, 0), (0, 2)))
     if data.nbytes > instances.size:
         instances.orphan(data.nbytes)
     instances.write(data)
@@ -388,7 +393,14 @@ def _paint(
             ao,
         )
     fragment = lighting.fragment if lighting else FRAG
-    program = _program(ctx, VERT, fragment)
+    fog = config.get("fog", {})
+    mode = fog.get("mode", "classic")
+    vertex = VERT
+    if mode == "depth":
+        define = "#version 330\n#define ACOORD_DEPTH_FOG"
+        vertex = VERT.replace("#version 330", define)
+        fragment = fragment.replace("#version 330", define)
+    program = _program(ctx, vertex, fragment)
     mat = scene.material
     program["ambient"].value = mat.ambient
     program["diffuse"].value = mat.diffuse
@@ -399,14 +411,21 @@ def _paint(
         else max(np.linalg.norm(scene.cell, axis=1).max(), 1e-6)
     )
     program["curvature"].value = mat.curvature / span
-    program["inverseSpan"].value = 1 / span if mat.curvature and not scene.surfaces else 1
     _projection(program, scale, inverse_distance)
-    program["fog_rate"].value = mat.volume_fog_rate if scene.surfaces else mat.fog_rate
-    program["fog_start"].value = mat.volume_fog_start if scene.surfaces else mat.fog_start
+    if mode != "depth":
+        program["inverseSpan"].value = 1 / span if mat.curvature and not scene.surfaces else 1
+        if scene.surfaces:
+            rate = fog.get("volume_strength", mat.volume_fog_rate)
+            start = fog.get("volume_start", mat.volume_fog_start)
+        else:
+            rate = fog.get("strength", mat.fog_rate)
+            start = fog.get("start", mat.fog_start)
+        program["fog_rate"].value = 0 if mode == "none" else rate
+        program["fog_start"].value = start
     if lighting:
         lighting.bind(ctx, program, pos[visible], radii[visible])
     for items, gloss, sphere in groups:
-        if not items:
+        if not len(items):
             continue
         program["shininess"].value = mat.shininess if sphere else mat.bond_shininess
         program["sphere"].value = sphere

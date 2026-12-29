@@ -1368,6 +1368,96 @@
         "color"
       ]
     },
+    "fog": {
+      "oneOf": [
+        {
+          "enum": [
+            "depth",
+            "classic",
+            "none"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "use": {
+              "enum": [
+                "depth",
+                "classic",
+                "none"
+              ]
+            },
+            "mode": {
+              "enum": [
+                "depth",
+                "classic",
+                "none"
+              ]
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0
+            },
+            "clear_zone": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "start": {
+              "type": "number"
+            },
+            "volume_strength": {
+              "type": "number",
+              "minimum": 0
+            },
+            "volume_start": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "fog-full": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "depth",
+            "classic",
+            "none"
+          ]
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0
+        },
+        "clear_zone": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "start": {
+          "type": "number"
+        },
+        "volume_strength": {
+          "type": "number",
+          "minimum": 0
+        },
+        "volume_start": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "strength",
+        "clear_zone",
+        "start",
+        "volume_strength",
+        "volume_start"
+      ]
+    },
     "lighting": {
       "anyOf": [
         {
@@ -2447,6 +2537,9 @@
         "bonds": {
           "$ref": "#/$defs/bonds"
         },
+        "fog": {
+          "$ref": "#/$defs/fog"
+        },
         "lighting": {
           "$ref": "#/$defs/lighting"
         },
@@ -2608,6 +2701,9 @@
         },
         "bonds": {
           "$ref": "#/$defs/bonds-full"
+        },
+        "fog": {
+          "$ref": "#/$defs/fog-full"
         },
         "lighting": {
           "$ref": "#/$defs/lighting-full"
