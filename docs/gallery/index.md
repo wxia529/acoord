@@ -5,14 +5,14 @@ Explore seven figures rendered with ACoord Python. Open the code below each prev
 <details>
 <summary>Run the examples locally</summary>
 
-Use Python 3.10+ and OpenGL 3.3. From the root of the same checkout as this page, install the local package in a virtual environment. The benzene example uses the optional `iso` extra for surface extraction.
+Use Python 3.10+ and OpenGL 3.3. Install ACoord Python in a virtual environment. The benzene example uses the optional `iso` extra for surface extraction.
 
 ```sh
-python -m pip install "./packages/acoord-python[iso]"
+python -m pip install "acoord[iso]==0.3.0"
 python -m acoord doctor
 ```
 
-Run any block below from the repository root. The examples use the checkout's ACoord preset and APIs. An older PyPI release may give different results or lack some options. For a larger export, increase both values in `size` by the same factor.
+Run the Cu-MOF example and the optional nanotube script from the repository root so they can find the example files. The other code blocks run in any writable directory. For a larger export, increase both values in `size` by the same factor.
 
 </details>
 

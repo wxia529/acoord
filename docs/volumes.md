@@ -4,7 +4,7 @@
 
 - Desktop 用「打开」或拖放即可。结构、格点和轨迹可以一起打开，各自占用一个标签。也可从「分析 → 格点与等值面」打开临时计算窗口。
 - VS Code 中，CHGCAR、LOCPOT、ELFCAR、Cube、DX、MRC 等文件默认打开格点视图。XSF 可能只含结构，通用 HDF5 文件也可能包含其他数据，这类文件可以从资源管理器选择 `ACoord: Open Structure Editor` 自动识别，或用 `ACoord: Volume Explorer` 明确按格点读取。若系统已指定其他编辑器，可用「重新打开方式」选择 ACoord Field Viewer（限已关联的格式）。
-- Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.2.2"` 安装。
+- Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.3.0"` 安装。
 
 直接打开的文件就是格点 A。空白分析窗口用 Open grid A 选择主文件。要比较两个场，点击 Grid B 或把第二个文件拖到这个按钮上。一起选择 vaspwave.h5 和 vaspout.h5 时，两者作为一份输入。关闭格点标签会终止计算并释放绘图资源。
 

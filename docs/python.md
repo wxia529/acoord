@@ -1,11 +1,11 @@
 # ACoord Python
 
-Try the [carbon nanotube example](/gallery/#carbon-nanotube) to explore perspective projection, or browse the [gallery](/gallery/) for crystals, periodic bonds and signed isosurfaces. These examples use the source checkout.
+Try the [carbon nanotube example](/gallery/#carbon-nanotube) to explore perspective projection, or browse the [gallery](/gallery/) for crystals, periodic bonds and signed isosurfaces.
 
 Install the published package in a Python 3.10+ virtual environment.
 
 ```bash
-python -m pip install acoord==0.2.2
+python -m pip install acoord==0.3.0
 python -m acoord --list-presets
 ```
 
