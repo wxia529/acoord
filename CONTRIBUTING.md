@@ -52,11 +52,25 @@ with the checked-in files without writing them. To regenerate both `styles.json`
 and `style.schema.json`, omit `--check`. Review the diff before committing.
 The current space-filling radii come from ASE 3.29.0.
 
-## Tests and previews
+## CI and previews
 
-Pushes to main and dev and pull requests targeting either branch run CI and three-platform Python rendering tests. The CI job runs lint, builds all four Nx projects and the docs, tests the TypeScript and Python packages and checks grid interoperability.
+[CI](https://github.com/wxia529/acoord/actions/workflows/ci.yml) runs on pushes and pull requests to main and dev. A new dev push or PR update cancels the previous run for that branch or PR. Main keeps its four required checks, `test` and `render` on Ubuntu, Windows and macOS. Pushes and pull requests to main run all workspace and rendering tests.
 
-Successful CI tests on a dev push also produce a VSIX and a Python wheel. Open the [CI run](https://github.com/wxia529/acoord/actions/workflows/ci.yml) and download the artifacts while signed in. Extract the archive first.
+On dev, CI combines the checks for all changed files. Only successful pushes build automatic previews. Open the run summary for the selected checks and download links. Sign in and extract the archive first.
+
+| Dev change | Checks | Automatic preview |
+|---|---|---|
+| Website or standalone documentation | VitePress build | None |
+| Desktop only | TypeScript lint, builds and tests | None |
+| VS Code, shared UI, core or 3D library | TypeScript checks, plus grid interchange for core | VSIX |
+| Python package | Grid interchange, full Linux suite and focused Windows and macOS rendering tests | Wheel |
+| Shared shaders, `geometry.json` or `vesta.json` | Both client and Python checks | VSIX and wheel |
+
+The VS Code and Python READMEs affect their respective artifacts. Python tests, examples and style generator changes run checks without rebuilding the wheel. Unknown paths or missing diff bases select all checks and both previews. Use `python -B -m unittest discover -s .github/scripts` to test change selection and release verification offline.
+
+CI builds the site once when site inputs change. Main deploys that same artifact after the checks pass. To rebuild manually, run CI on main and enable **Deploy the checked site**. Leave it off to run all checks without deploying.
+
+### Manual builds
 
 For other builds, open [Development Build](https://github.com/wxia529/acoord/actions/workflows/development-build.yml), select **Run workflow**, choose the branch (normally dev) and choose a target.
 
@@ -72,6 +86,10 @@ For other builds, open [Development Build](https://github.com/wxia529/acoord/act
 
 Artifact names include the commit SHA and expire after 14 days. Package versions stay unchanged. Use a separate Python environment for preview wheels. Manual builds only produce artifacts and do not deploy the site or publish releases.
 
+### Rendering performance
+
+[Rendering benchmarks](https://github.com/wxia529/acoord/actions/workflows/benchmarks.yml) runs on demand and every Monday at 04:23 UTC on the default branch. Each platform measures 20 and 100 frames in fresh processes with depth and atom ID maps. Linux also measures 10 frames with X11. The summary shows scan time, first-frame latency, subsequent frame time and peak memory. Download the JSON for comparisons. These measurements run independently of PR and release checks.
+
 ## Stable releases
 
 Merge tested changes to main before tagging. Only main can deploy the website. Confirm the requested product version and create a new tag on the matching main commit with explicit release approval.
@@ -82,8 +100,9 @@ Merge tested changes to main before tagging. Only main can deploy the website. C
 | Desktop | desktop-vX.Y.Z | apps/acoord-desktop/package.json, Tauri config and Cargo manifest |
 | Python | python-vX.Y.Z | packages/acoord-python/pyproject.toml |
 
-Release workflows check tag creation, main ancestry, tests and package versions. A new tag on a dev-only commit fails the ancestry check. Keep published tags immutable. For transient failures rerun the original workflow. For changed release code, request a new version. Workflow checks govern publication, while GitHub rulesets control who may push or delete refs.
+Releases verify tag creation, main ancestry and package versions. A new tag on a dev-only commit fails the ancestry check. Keep published tags immutable. For transient failures rerun the original workflow. For changed release code, request a new version.
 
+The release summary links to the successful main push for the exact tagged commit when all four checks passed. Missing records or skipped checks trigger full validation on the tag. A failed main run blocks publication. If CI is still running after 15 minutes, rerun the release workflow once CI passes.
 
 ### Release artifacts
 

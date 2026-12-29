@@ -8,6 +8,9 @@ permissions:
 
 jobs:
   checks:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/release-checks.yml
   build:
     needs: checks
@@ -17,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: packages/acoord-python/pyproject.toml
       - working-directory: packages/acoord-python
         run: |
           python -m pip install build twine
@@ -27,10 +32,12 @@ jobs:
           python -m unittest discover -s tests
           acoord --list-presets
       - uses: actions/upload-artifact@v4
+        id: dist
         with:
           name: python-dist
           path: packages/acoord-python/dist/
           if-no-files-found: error
+      - run: echo "[Wheel and sdist for $GITHUB_REF_NAME](${{ steps.dist.outputs.artifact-url }}) · \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
 
   testpypi:
     needs: build
@@ -46,6 +53,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
+      - run: echo "[Published to TestPyPI](https://test.pypi.org/project/acoord/${GITHUB_REF_NAME#python-v}/)" >> "$GITHUB_STEP_SUMMARY"
 
   pypi:
     needs: testpypi
@@ -59,3 +67,4 @@ jobs:
           name: python-dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+      - run: echo "[Published to PyPI](https://pypi.org/project/acoord/${GITHUB_REF_NAME#python-v}/)" >> "$GITHUB_STEP_SUMMARY"

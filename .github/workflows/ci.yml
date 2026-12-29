@@ -4,39 +4,114 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
-  workflow_call:
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: Deploy the checked site (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Supersede only older checks on the same PR or dev branch.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'dev') || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  scope:
     runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.plan.outputs.node }}
+      interop: ${{ steps.plan.outputs.interop }}
+      docs: ${{ steps.plan.outputs.docs }}
+      pages: ${{ steps.plan.outputs.pages }}
+      render: ${{ steps.plan.outputs.render }}
+      preview: ${{ steps.plan.outputs.preview }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-python@v5
+          fetch-depth: 0
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - id: plan
+        run: python3 .github/scripts/ci_scope.py
+
+  # Keep these four checks at the top level for the existing branch rules.
+  test:
+    needs: scope
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail the required check if scope detection failed
+        if: >-
+          always() && (needs.scope.result != 'success' || needs.scope.outputs.node == '' ||
+          needs.scope.outputs.interop == '' || needs.scope.outputs.docs == '' || needs.scope.outputs.render == '')
+        run: |
+          echo "::error::CI scope is missing or incomplete"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/check
         with:
-          python-version: '3.11'
-      - run: npm ci
-      - run: npm --workspace acoord run lint
-      - run: npm run build
+          node: ${{ needs.scope.outputs.node }}
+          interop: ${{ needs.scope.outputs.interop }}
+          docs: ${{ needs.scope.outputs.docs }}
+      - if: needs.scope.outputs.pages == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+      - if: always()
         env:
-          NX_DAEMON: 'false'
-      - run: npm --workspace acoord-core test
-      - run: npm --workspace acoord-3d test
-      - run: npm --workspace acoord run test:unit
-      - run: npm run docs:build
-      - run: python -m pip install "./packages/acoord-python[grids]"
-      - run: python -m unittest discover -s packages/acoord-python/tests
-      - run: node --import tsx tests/volumeInterop.mjs
+          STATUS: ${{ job.status }}
+          NODE: ${{ needs.scope.outputs.node }}
+          INTEROP: ${{ needs.scope.outputs.interop }}
+          DOCS: ${{ needs.scope.outputs.docs }}
+          RENDER: ${{ needs.scope.outputs.render }}
+          PREVIEW: ${{ needs.scope.outputs.preview }}
+        run: |
+          {
+            echo "### Workspace · $STATUS · \`$GITHUB_SHA\`"
+            echo '| TypeScript | Grid interchange | Website | Windows/macOS rendering | Preview target |'
+            echo '| --- | --- | --- | --- | --- |'
+            echo "| $NODE | $INTEROP | $DOCS | $RENDER | ${PREVIEW:-none} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  render:
+    needs: scope
+    if: needs.scope.outputs.render != 'skip'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/render
+        with:
+          suite: ${{ runner.os == 'Linux' && 'full' || needs.scope.outputs.render }}
 
   previews:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: [scope, test, render]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
+      needs.scope.outputs.preview != '' && needs.test.result == 'success' &&
+      (needs.render.result == 'success' || needs.scope.outputs.render == 'skip')
     uses: ./.github/workflows/package.yml
     with:
-      target: quick
+      target: ${{ needs.scope.outputs.preview }}
+
+  deploy:
+    needs: [scope, test, render]
+    if: github.ref == 'refs/heads/main' && needs.scope.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - run: echo "[Published website](${{ steps.deployment.outputs.page_url }})" >> "$GITHUB_STEP_SUMMARY"

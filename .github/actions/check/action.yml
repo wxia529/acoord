@@ -1,0 +1,45 @@
+name: Check the workspace
+description: Run the same workspace checks on branches and uncached releases.
+inputs:
+  node:
+    description: Lint, compile and test the TypeScript workspaces
+    default: 'true'
+  interop:
+    description: Check TypeScript and Python grid interchange
+    default: 'true'
+  docs:
+    description: Build the website
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci
+      shell: bash
+    - if: inputs.node == 'true'
+      shell: bash
+      env:
+        NX_DAEMON: 'false'
+      run: |
+        npm --workspace acoord run lint
+        npm run build
+        npm --workspace acoord-core test
+        npm --workspace acoord-3d test
+        npm --workspace acoord run test:unit
+    - if: inputs.interop == 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: pip
+        cache-dependency-path: packages/acoord-python/pyproject.toml
+    - if: inputs.interop == 'true'
+      shell: bash
+      run: |
+        python -m pip install "./packages/acoord-python[grids]"
+        node --import tsx tests/volumeInterop.mjs
+    - if: inputs.docs == 'true'
+      run: npm run docs:build
+      shell: bash

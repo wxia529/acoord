@@ -1,0 +1,24 @@
+name: Save a build artifact
+description: Upload a commit-specific archive and link it from the job summary.
+inputs:
+  product:
+    description: Product or platform
+    required: true
+  path:
+    description: Files to upload
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: upload
+      uses: actions/upload-artifact@v4
+      with:
+        name: ACoord-${{ inputs.product }}-${{ github.sha }}
+        path: ${{ inputs.path }}
+        retention-days: 14
+        if-no-files-found: error
+    - shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+        URL: ${{ steps.upload.outputs.artifact-url }}
+      run: echo "[ACoord $PRODUCT]($URL) · \`$GITHUB_SHA\` · 14 days" >> "$GITHUB_STEP_SUMMARY"
