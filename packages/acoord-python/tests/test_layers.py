@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 from ase import Atoms
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, load, render, render_layers
 
@@ -46,7 +47,7 @@ class LayerRendering(unittest.TestCase):
         opts = {"size": (151, 120), "ss": 2, "transparent": True}
         expected = render(leading, **opts)
         for scenes in ([hidden, leading], [leading, hidden], [leading, trailing]):
-            np.testing.assert_array_equal(render_layers(scenes, **opts), expected)
+            assert_same_render(render_layers(scenes, **opts), expected)
         with self.assertRaisesRegex(ValueError, "Nothing visible"):
             render_layers([hidden, hidden], **opts)
 
@@ -60,7 +61,7 @@ class LayerRendering(unittest.TestCase):
                 reference = render(pair(), **opts)
                 for order in ([front, back], [back, front]):
                     with self.subTest(ss=ss, transparent=transparent):
-                        np.testing.assert_array_equal(render_layers(order, **opts), reference)
+                        assert_same_render(render_layers(order, **opts), reference)
         # The fast path still operates on final pixel-center depths.
         opts.update(depth_map=True, return_result=True)
         fast = render(front, **opts).composite(render(back, **opts))
@@ -80,7 +81,7 @@ class LayerRendering(unittest.TestCase):
             rendered = render_layers(iter(layers), output, **opts)
             with Image.open(output) as png:
                 np.testing.assert_array_equal(rendered, png)
-            np.testing.assert_array_equal(rendered, render(pair(), **opts))
+            assert_same_render(rendered, render(pair(), **opts))
 
     def test_grid_subpixel_offset_and_joint_peeling(self):
         data = np.broadcast_to(np.arange(9) * 0.25, (9, 9, 9))

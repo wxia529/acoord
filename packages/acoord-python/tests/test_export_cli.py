@@ -13,6 +13,7 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 from PIL import Image
+from render_checks import assert_same_depth
 
 from acoord import Camera
 from acoord.cli import main
@@ -85,7 +86,7 @@ class ExportCLI(unittest.TestCase):
             self.assertTrue(np.isposinf(surface[0, 0]))
             self.assertLess(surface[32, 40], 0)
             run_cli(*args, "--atom-id-map", ids, "--depth-map", both, "--max-map-bytes", 2 * nbytes)
-            np.testing.assert_array_equal(surface, np.load(both, allow_pickle=False))
+            assert_same_depth(surface, np.load(both, allow_pickle=False))
             np.testing.assert_array_equal(
                 np.isfinite(surface), np.load(ids, allow_pickle=False) >= 0
             )

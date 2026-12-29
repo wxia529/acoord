@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from ase import Atoms
+from render_checks import assert_same_depth, assert_same_render
 
 from acoord import Camera, Grid, load, render, render_many
 
@@ -92,14 +93,14 @@ class DepthImages(unittest.TestCase):
             shifted = render(scene, camera=replace(CAMERA, offset=(-68, 49)), **DEPTH)
         expected = np.full_like(original.depth_map, np.inf)
         expected[49:, :-68] = original.depth_map[:-49, 68:]
-        np.testing.assert_array_equal(shifted.depth_map, expected)
+        assert_same_depth(shifted.depth_map, expected)
         self.assertTrue(shifted.clipped)
 
     def test_cumof_replay_and_supersampling(self):
         scene = load(CIF)
         r = render(scene, view="top", size=(640, 640), **BOTH)
         plain = render(scene, camera=r.camera, ss=1)
-        self.assertEqual(plain.tobytes(), r.image.tobytes())
+        assert_same_render(plain, r.image)
         replay = render(scene, camera=Camera(**r.camera.to_dict()), **{**DEPTH, "ss": 2})
         np.testing.assert_allclose(replay.depth_map, r.depth_map, atol=1e-5)
         for image in ((0, 0, 0), (0, -1, 0)):

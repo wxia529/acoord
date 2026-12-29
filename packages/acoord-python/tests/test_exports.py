@@ -10,6 +10,7 @@ from unittest.mock import patch
 from ase import Atoms
 from PIL import Image
 from PIL.PdfParser import PdfParser
+from render_checks import assert_same_render
 
 from acoord import annotate, load, render, render_layers, save_image
 
@@ -99,7 +100,7 @@ class FigureExport(unittest.TestCase):
         self.assertEqual(load(snapshot).view.dpi, 240)
         replay = render(snapshot, dpi=720, return_result=True)
         self.assertEqual(result.camera, replay.camera)
-        self.assertEqual(result.image.tobytes(), replay.image.tobytes())
+        assert_same_render(result.image, replay.image)
         self.assertEqual(replay.image.info["dpi"], (720, 720))
         legacy = json.loads(snapshot.read_text(encoding="utf8"))
         del legacy["view"]["dpi"]

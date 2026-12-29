@@ -16,8 +16,34 @@ import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from PIL import Image
+from render_checks import assert_same_depth, assert_same_render
 
 from acoord import Camera, load, render, render_many
+
+
+class RenderComparisons(unittest.TestCase):
+    def test_rgb_rounding_cannot_hide_alpha_or_image_changes(self):
+        baseline = np.zeros((40, 50, 4), dtype=np.uint8)
+        frame = baseline.copy()
+        frame[1, 1, :3] = 1
+        assert_same_render(frame, baseline)
+        for channel, value in ((3, 1), (0, 2)):
+            changed = baseline.copy()
+            changed[1, 1, channel] = value
+            with self.assertRaises(AssertionError):
+                assert_same_render(changed, baseline)
+        frame[:, :, 0] = 1
+        with self.assertRaises(AssertionError):
+            assert_same_render(frame, baseline)
+
+    def test_depth_rounding_cannot_hide_missing_or_moved_geometry(self):
+        baseline = np.array([[1, np.inf]], dtype=np.float32)
+        assert_same_depth(baseline + 1e-6, baseline)
+        for value in (1.0001, np.inf, np.nan):
+            changed = baseline.copy()
+            changed[0, 0] = value
+            with self.assertRaises(AssertionError):
+                assert_same_depth(changed, baseline)
 
 
 class PreflightMemory(unittest.TestCase):
@@ -123,6 +149,9 @@ class RenderRuntime(unittest.TestCase):
         ):
             expected = np.full_like(original, fill)
             expected[:-11, 7:] = original[11:, :-7]
-            np.testing.assert_array_equal(actual, expected)
+            if original is base.depth_map:
+                assert_same_depth(actual, expected)
+            else:
+                np.testing.assert_array_equal(actual, expected)
         self.assertEqual(set(np.unique(result.atom_id_map)), {-1, 0, 1, 2})
         self.assertEqual(result.pick(351, 519).site, 0)

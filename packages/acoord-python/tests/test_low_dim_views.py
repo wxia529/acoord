@@ -12,6 +12,7 @@ from unittest.mock import patch
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from render_checks import assert_same_render
 
 from acoord import Camera, load, render
 from acoord._framing import cell_edges, edges, nodes
@@ -89,7 +90,7 @@ class LowDimensionalViews(unittest.TestCase):
                     self.assertTrue(result.camera.axes and result.atoms[0].visible)
                     self.assertFalse(result.clipped)
                     self.assertTrue(np.isfinite(result.depth_map).any())
-                    self.assertEqual(render(path).tobytes(), result.image.tobytes())
+                    assert_same_render(render(path), result.image)
                     np.testing.assert_array_equal(load(path).cell, scene.cell)
                     # The open axis has no preferred origin when the cell is off.
                     scene.positions += 600

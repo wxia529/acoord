@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 from ase import Atoms
 from PIL import Image
+from render_checks import assert_same_depth, assert_same_render
 
 from acoord import Camera, RenderResult, load, render, render_many, renderer
 
@@ -141,7 +142,7 @@ class MapBudget(unittest.TestCase):
             r = render(atom, atom_id_map=True, depth_map=True, max_map_bytes=nbytes * 2, **opts)
             draw.assert_called_once()
         self.assertEqual(r.map_nbytes, 2 * nbytes)
-        self.assertEqual(plain.image.tobytes(), r.image.tobytes())
+        assert_same_render(plain.image, r.image)
         for mode in ("first", "locked", "shared", "independent"):
             frames = render_many(
                 [atom, atom], depth_map=True, max_map_bytes=nbytes, camera=mode, **opts
@@ -172,9 +173,9 @@ class MapBudget(unittest.TestCase):
         front = render(scene, **opts)
         scene.style(site=1, visible=True).style(site=0, visible=False)
         back = render(scene, **opts)
-        self.assertEqual(front.composite(back).tobytes(), joint.image.tobytes())
-        self.assertEqual(back.composite(front).tobytes(), joint.image.tobytes())
-        np.testing.assert_allclose(np.minimum(front.depth_map, back.depth_map), joint.depth_map)
+        assert_same_render(front.composite(back), joint.image)
+        assert_same_render(back.composite(front), joint.image)
+        assert_same_depth(np.minimum(front.depth_map, back.depth_map), joint.depth_map)
         xyz = joint.position_at(80, 60)
         np.testing.assert_allclose(camera.project(xyz), [80.5, 60.5])
         self.assertAlmostEqual(camera.depth(xyz), joint.depth_at(80, 60))

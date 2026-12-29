@@ -12,6 +12,7 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Camera, load, render, render_frames, render_many
 from acoord.cli import main
@@ -141,7 +142,7 @@ class Directions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "scene.json"
             image = render(frames[0], save_scene=path, **opts)
-            np.testing.assert_array_equal(image, render(path))
+            assert_same_render(image, render(path))
             changed = render(path, view="top", rotate=(0, 0, 0), return_result=True)
             np.testing.assert_allclose(changed.camera.rotation, np.eye(3))
 
@@ -159,11 +160,11 @@ class Directions(unittest.TestCase):
                 main()
             with Image.open(png) as im:
                 self.assertEqual(im.mode, "RGBA")
-                np.testing.assert_array_equal(im, render(atoms, **opts))
+                assert_same_render(im, render(atoms, **opts))
             rules = {("He", "He"): {"max_distance": 2.0}}
             render_frames([atoms], folder, bond_rules=rules, **opts)
             scene = load(atoms, bond_rules=rules)
             self.assertEqual(len(scene.bonds), 1)
             expected = render(scene, camera=Camera.fit([scene], **opts), transparent=True)
             with Image.open(folder / "frame_0000.png") as im:
-                np.testing.assert_array_equal(im, expected)
+                assert_same_render(im, expected)

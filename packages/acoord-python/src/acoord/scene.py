@@ -444,6 +444,12 @@ def load(
                 if low < d <= high:
                     graph[i].append((j, s, mode == 2 or (mode == 1 and not reverse), dashed))
                     break
+    if periodic:
+        # ASE groups pairs by the first atom but may permute its neighbors.
+        # Stabilize both image insertion and bond indices before expanding.
+        for neighbors in graph:
+            if len(neighbors) > 1:
+                neighbors.sort(key=lambda edge: (edge[0], *edge[1]))
     if boundary == "complete":
         for i, t in list(sites):
             for j, s, extend, _ in graph[i]:

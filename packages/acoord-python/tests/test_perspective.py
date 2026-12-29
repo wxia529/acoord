@@ -12,6 +12,7 @@ from unittest.mock import patch
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, annotate, load, render, render_layers, render_many
 from acoord.cli import main
@@ -142,11 +143,11 @@ class PerspectiveImages(unittest.TestCase):
             r = render(s, projection="perspective", fov=54, save_scene=path, **opts)
             saved = load(path)
             self.assertEqual(saved.camera, r.camera)
-            np.testing.assert_array_equal(render(saved), r.image)
-            np.testing.assert_array_equal(render(saved, projection="orthographic"), default.image)
+            assert_same_render(render(saved), r.image)
+            assert_same_render(render(saved, projection="orthographic"), default.image)
             first, last = render_many([saved, s.configure(size=opts["size"])], ss=1)
-            np.testing.assert_array_equal(first, r.image)
-            np.testing.assert_array_equal(last, default.image)
+            assert_same_render(first, r.image)
+            assert_same_render(last, default.image)
         for mode in ("locked", "shared"):
             a, b = render_many([s, t], camera=mode, projection="perspective", **opts)
             self.assertAlmostEqual(a.camera.pixels_per_angstrom, b.camera.pixels_per_angstrom)

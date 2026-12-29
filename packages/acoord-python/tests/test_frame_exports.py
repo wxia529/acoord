@@ -5,12 +5,14 @@ import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from PIL import Image
+from render_checks import assert_same_render
 
-from acoord import render_frames, render_many, render_video
+from acoord import render_frames, render_many, render_video, save_image
 
 
 def unreadable():
@@ -49,23 +51,27 @@ class FrameExports(unittest.TestCase):
             self.assertEqual(original.camera, custom.camera)
             self.assertEqual(original.image.info["dpi"], (600, 600))
             self.assertEqual(custom.image.info["dpi"], (300, 300))
-            np.testing.assert_array_equal(original.image, custom.image)
+            assert_same_render(original.image, custom.image)
 
     def test_raster_formats_preserve_alpha_stride_and_pixels(self):
         images = list(render_many(self.frames[1::2], camera="locked", **self.opts))
         for fmt in ("png", "TIF", ".tiff"):
             out = self.folder / "series"
-            count = render_frames(
-                self.frames, out, frame_format=fmt, start=1, step=2, dpi=360, **self.opts
-            )
+            with patch("acoord.trajectory.save_image", wraps=save_image) as save:
+                count = render_frames(
+                    self.frames, out, frame_format=fmt, start=1, step=2, dpi=360, **self.opts
+                )
             self.assertEqual(count, len(images))
-            for index, expected in zip((1, 3), images, strict=True):
+            for index, expected, call in zip((1, 3), images, save.call_args_list, strict=True):
                 path = out / f"frame_{index:04d}.{fmt.lower().removeprefix('.')}"
                 with Image.open(path) as image:
                     self.assertEqual(image.mode, "RGBA")
                     for axis_dpi in image.info["dpi"]:
                         self.assertAlmostEqual(float(axis_dpi), 360, delta=0.02)
-                    np.testing.assert_array_equal(image, expected)
+                    # Encoding the same frame is lossless even when drawing it
+                    # a second time introduces small GPU rounding differences.
+                    np.testing.assert_array_equal(image, call.args[0])
+                    assert_same_render(image, expected)
 
     def test_pdf_page_size_and_overwrite(self):
         def write(dpi, overwrite=False):

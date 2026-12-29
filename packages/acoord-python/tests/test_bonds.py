@@ -5,10 +5,13 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
+from ase.neighborlist import neighbor_list
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Style, iter_frames, load, render, render_frames
 from acoord.styles import apply
@@ -88,6 +91,20 @@ class BondTests(unittest.TestCase):
         for mode in ("input", "unwrap"):
             kept = [s.bonds for _, s in iter_frames(frames, coordinates=mode, bond_rules=rules)]
             self.assertEqual(kept, [[], []])
+
+    def test_periodic_display_order_is_independent_of_ase_pair_order(self):
+        def reversed_pairs(*args):
+            return tuple(values[::-1] for values in neighbor_list(*args))
+
+        # The wire also has two distinct translations of the same neighbor.
+        wire = Atoms("C", positions=[[0.5, 0, 0]], cell=[1.42, 0, 0], pbc=[1, 0, 0])
+        for source in (MOF, wire):
+            expected = load(source)
+            with patch("acoord.scene.neighbor_list", side_effect=reversed_pairs):
+                actual = load(source)
+            np.testing.assert_array_equal(actual.site_ids, expected.site_ids)
+            np.testing.assert_array_equal(actual.images, expected.images)
+            self.assertEqual(actual.bonds, expected.bonds)
 
     def test_explicit_images_and_manual_precedence(self):
         original = load(MOF)
@@ -214,9 +231,9 @@ class BondTests(unittest.TestCase):
         rules = {("He", "He"): {"max_distance": 2}}
         direct = render(atoms, bond_rules=rules, **options)
         self.assertNotEqual(bare.getpixel((64, 48)), direct.getpixel((64, 48)))
-        self.assertEqual(render(scene.add_bond(1, 0), **options).tobytes(), direct.tobytes())
-        self.assertEqual(render(scene.remove_bond(0, 1), **options).tobytes(), bare.tobytes())
+        assert_same_render(render(scene.add_bond(1, 0), **options), direct)
+        assert_same_render(render(scene.remove_bond(0, 1), **options), bare)
         with TemporaryDirectory() as tmp:
             render_frames([atoms], tmp, camera="independent", bond_rules=rules, **options)
             with Image.open(Path(tmp) / "frame_0000.png") as frame:
-                self.assertEqual(frame.tobytes(), direct.tobytes())
+                assert_same_render(frame, direct)

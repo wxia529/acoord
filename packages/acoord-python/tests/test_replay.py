@@ -15,6 +15,7 @@ from ase import Atoms
 from ase.build import molecule
 from ase.io import write
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, load, read_grids, render, write_grid
 from acoord.cli import main
@@ -125,7 +126,7 @@ class SceneFiles(unittest.TestCase):
         self.assertEqual(original.camera.pixels_per_angstrom, 35)
         replay = render(self.path, return_result=True)
         self.assertEqual(replay.camera, original.camera)
-        self.assertEqual(replay.image.tobytes(), original.image.tobytes())
+        assert_same_render(replay.image, original.image)
         saved = load(self.path)
         blue = render(saved, background="#001122", return_result=True)
         self.assertEqual(blue.camera, original.camera)
@@ -160,7 +161,7 @@ class SceneFiles(unittest.TestCase):
         replay = render(self.path, return_result=True)
         self.assertEqual(replay.camera, replace(camera, axes=False))
         self.assertEqual(replay.image.getpixel((0, 0)), (0, 0, 128))
-        self.assertEqual(replay.image.tobytes(), original.tobytes())
+        assert_same_render(replay.image, original)
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_cli_scene_replays_external_camera_with_offset_and_axes(self):
@@ -190,4 +191,4 @@ class SceneFiles(unittest.TestCase):
         self.assertEqual(replay.camera, camera)
         with Image.open(png) as image:
             self.assertEqual(image.size, camera.size)
-            self.assertEqual(image.tobytes(), replay.image.tobytes())
+            assert_same_render(image, replay.image)

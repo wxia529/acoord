@@ -14,6 +14,7 @@ from ase import Atoms
 from ase.build import molecule
 from ase.io import write
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, iter_frames, load, render, render_frames, render_many
 from acoord.backend import open_context
@@ -182,9 +183,11 @@ class FrameImages(unittest.TestCase):
                 "--step",
                 2,
             )
-            self.assertEqual(
-                (path / "last.png").read_bytes(), (path / "frame_0001.png").read_bytes()
-            )
+            with (
+                Image.open(path / "last.png") as last,
+                Image.open(path / "frame_0001.png") as first,
+            ):
+                assert_same_render(last, first)
             self.assertEqual(len(list(path.glob("frame_*"))), 1)
 
     def test_batch_isolation_and_release(self):
@@ -193,7 +196,7 @@ class FrameImages(unittest.TestCase):
         s = load(field, iso=0.4)
         water = load(molecule("H2O"))
         scenes = [water, s, load(atom(3), preset="jmol"), water, s]
-        expected = [render(scene, **self.opts).tobytes() for scene in scenes]
+        expected = [render(scene, **self.opts) for scene in scenes]
         contexts = []
 
         def create(backend):
@@ -203,7 +206,8 @@ class FrameImages(unittest.TestCase):
             return ctx
 
         with patch("acoord.renderer.open_context", side_effect=create):
-            self.assertEqual([im.tobytes() for im in render_many(scenes, **self.opts)], expected)
+            for image, reference in zip(render_many(scenes, **self.opts), expected, strict=True):
+                assert_same_render(image, reference)
             self.assertEqual(len(contexts), 1)
             batch = render_many(scenes, **self.opts)
             next(batch)
@@ -221,4 +225,4 @@ class FrameImages(unittest.TestCase):
             self.assertEqual(len(contexts), 4)
             for ctx in contexts:
                 ctx.release.assert_called_once()
-            self.assertEqual(render(water, **self.opts).tobytes(), expected[0])
+            assert_same_render(render(water, **self.opts), expected[0])

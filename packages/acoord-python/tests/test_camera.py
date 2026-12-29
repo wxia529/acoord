@@ -9,6 +9,7 @@ import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, RenderResult, load, render, render_many
 
@@ -102,9 +103,9 @@ class CameraImages(unittest.TestCase):
         default = render(scene, **opts)
         r = render(scene, **opts, return_result=True)
         self.assertIsInstance(default, Image.Image)
-        self.assertEqual(default.tobytes(), r.image.tobytes())
+        assert_same_render(default, r.image)
         replay = render(scene, camera=Camera(**r.camera.to_dict()), ss=1)
-        self.assertEqual(default.tobytes(), replay.tobytes())
+        assert_same_render(default, replay)
         p = r.atom(site=51)
         q = r.atom(site=51, image=(0, -1, 0))
         self.assertNotEqual(p.display_index, q.display_index)

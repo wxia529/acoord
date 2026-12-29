@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
+from render_checks import assert_same_render
 
 from acoord import Camera, Grid, load, render, render_many
 
@@ -38,7 +39,7 @@ class Picking(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "atom_id_map"):
                 plain.pick(0, 0)
         result = render(source, background="black", **OPT)
-        self.assertEqual(plain.image.tobytes(), result.image.tobytes())
+        assert_same_render(plain.image, result.image)
         self.assertTrue(result.atoms[0].in_frame)
         self.assertFalse(result.atoms[0].visible)
         self.assertEqual(result.atoms[0].visible_pixels, 0)

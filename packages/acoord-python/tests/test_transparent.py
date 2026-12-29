@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms
 from PIL import Image
+from render_checks import assert_same_depth, assert_same_render
 
 from acoord import (
     Camera,
@@ -81,12 +82,12 @@ class TransparentPNG(unittest.TestCase):
                 self.assertEqual(png.mode, "RGBA")
                 np.testing.assert_array_equal(png, result.image)
             replay = render(saved)
-            np.testing.assert_array_equal(replay, result.image)
+            assert_same_render(replay, result.image)
             self.assertEqual(replay.getpixel((0, 0)), (0, 0, 0, 0))
             opaque = render(saved, transparent=False, **opts)
             self.assertEqual(opaque.image.getpixel((0, 0)), (18, 52, 86))
             np.testing.assert_array_equal(result.atom_id_map, opaque.atom_id_map)
-            np.testing.assert_array_equal(result.depth_map, opaque.depth_map)
+            assert_same_depth(result.depth_map, opaque.depth_map)
             no_axes = render(saved, axes=False)
             self.assertGreater(np.count_nonzero(np.asarray(replay) != np.asarray(no_axes)), 100)
             self.assertEqual(annotate(result, scale_bar=1).mode, "RGBA")
