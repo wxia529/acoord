@@ -1,26 +1,23 @@
 # ACoord Python
 
-Try the [carbon nanotube example](/gallery/#carbon-nanotube) to explore perspective projection, or browse the [gallery](/gallery/) for crystals, periodic bonds and signed isosurfaces.
+Render a structure from a file or an ASE object. For a figure you can reproduce without downloading any data, start with the silicon example.
 
-The [Gallery setup instructions](/gallery/) use the repository checkout to match the figures. The default depth fog keeps nearby atoms clear and fades distant ones. To disable it, pass `appearance=Style(fog="none")` to `render` after importing `Style` from `acoord`.
+## Install
 
-Install the published package in a Python 3.10+ virtual environment.
+Use a Python 3.10+ virtual environment. The published package supports the silicon example.
 
-```bash
+```sh
 python -m pip install acoord==0.3.0
-python -m acoord --list-presets
+python -m acoord doctor
 ```
 
-For grid analysis and isosurfaces, install `python -m pip install "acoord[grids,iso]"`. With a VASP potential file in the working directory, export a planar average along the normal to the ab plane and a moving average over five samples.
+Rendering requires OpenGL 3.3. Windows and macOS use the native backend. Linux tries EGL first, then X11. Leave `--backend auto` enabled unless you need to diagnose a specific driver.
 
-```bash
-acoord LOCPOT --average c --window 5 --csv profile.csv
-```
+## Render silicon
 
-Render a crystal without downloading a structure file:
+Save this as `demo.py` and run `python demo.py`. Open `silicon.png` in the same directory.
 
 ```python
-
 from ase.build import bulk
 from acoord import load, render
 
@@ -30,10 +27,27 @@ print(scene.counts)
 render(scene, "silicon.png", size=(800, 800), ss=2)
 ```
 
-For VASP files, run `python -m acoord CONTCAR -o structure.png` in the calculation directory.
-Structure and isosurface PNG export requires OpenGL 3.3. ACoord 0.2.1 adds automatic selection and `acoord doctor`. It uses the native backend on Windows and macOS and tries EGL before X11 on Linux. See the
-[Python guide](https://github.com/wxia529/acoord/tree/main/packages/acoord-python) for backend options, charge density,
-and shared styles. A local checkout also supports `python -m pip install ./packages/acoord-python`
-from the repository root.
+If you already have a VASP structure, run `python -m acoord CONTCAR -o structure.png` instead.
 
-See [VESTA figures](/vesta) to share styles with the GUI.
+## Choose a task
+
+The detailed Python guides are in Chinese. The [Gallery](/gallery/) has seven runnable examples with English instructions.
+
+- [Select sites, periodic images and bonds](/python/structures)
+- [Change colors, radii and fog](/python/style)
+- [Set the camera, export TIFF or PDF and choose DPI](/python/camera)
+- [Measure distances, label atoms and compare figures](/python/figures)
+- [Render trajectories, GIFs and MP4 videos](/python/trajectory)
+- [Plot isosurfaces, slices and planar averages](/python/fields)
+- [Project coordinates and pick visible atoms](/python/pixels)
+
+## Reproduce the Gallery
+
+The [Gallery setup](/gallery/) installs the package from the same checkout as the examples. That build adds depth fog to the default ACoord preset. The published 0.3.0 wheel predates this setting. To keep every atom clear in the checkout build, use `render(scene, "clear.png", appearance=Style(fog="none"))` after importing `Style` and `render` from `acoord`.
+
+## Troubleshooting
+
+- `python -m acoord doctor` tests the backend, shaders and pixel readback. A failed check returns exit code 1.
+- Force the native backend with `--backend default` or EGL with `--backend egl`. Explicit choices disable fallback. Headless Linux needs EGL drivers. To try Mesa software rendering, set `LIBGL_ALWAYS_SOFTWARE=1`. X11 requires a working `DISPLAY`.
+- To check parsing without OpenGL, run `python -m acoord CONTCAR --save-scene scene.json`.
+- Install `python -m pip install "acoord[grids,iso]"` for grid adapters and VTK. The `--volume` option uses VTK’s own rendering backend.

@@ -1,55 +1,27 @@
-# 3D Visualization
-
-ACoord provides 3D visualization of atomic structures using Three.js (WebGL).
+# Mouse controls and display
 
 ## Navigation
 
-### Rotate View
+In the Desktop and VS Code structure editors, hold the modifier keys before pressing the mouse button.
 
-- **Shift + right-drag** in empty space
-- Rotates the camera around the structure
+| Action | Gesture |
+|---|---|
+| Select an atom | Left-click |
+| Select a region | Choose Box and left-drag |
+| Add to the selection | Shift or Ctrl/Cmd + left-click or left-drag |
+| Subtract a region | Shift + Alt + left-drag |
+| Pan the view | Alt + left-drag |
+| Rotate the view | Shift + right-drag |
+| Zoom | Scroll |
+| Move atoms in the view plane | Shift + Alt + right-drag |
 
-### Pan View
+## Moving atoms
 
-- **Alt + left-drag** in empty space
-- Moves the camera horizontally/vertically
-
-### Zoom
-
-- **Scroll wheel** up/down
-- Moves camera closer/farther
-
-### Reset View
-
-- Click the **Reset** button in the toolbar
-- Centers and fits all atoms in view
-
-## Moving and Rotating Atoms
-
-### Move Single Atom
-
-- **Shift + right-drag** on an atom
-- Moves the atom in the viewing plane
-
-### Move Multiple Atoms
-
-- Select atoms, then **right-click + Shift + Alt + drag**
-- Moves all selected atoms together
-
-### Rotate Selection
-
-- Select atoms, then **right-click + Shift + drag**
-- Rotates selected atoms around their center
+Start on an atom to move it. To move a group, [select the atoms](/features/atom-selection) first, then start the drag in empty space. Release to commit the move or press Escape to cancel.
 
 ## Atom Rendering
 
-Atoms are rendered as spheres with:
-
-- Element-specific colors (based on color scheme)
-- Configurable radius
-- Smooth shading
-
-See [Color Schemes](/features/color-schemes) for details.
+Choose element colors in [Color Schemes](/features/color-schemes) and adjust radius in **Size & Style**.
 
 ## Bond Rendering
 
@@ -88,8 +60,6 @@ ACoord supports multiple light types:
 
 Change background color in the **Colors** panel using the Background color picker.
 
-## Export Images
+## Export images
 
-1. Set up desired view
-2. Click the **Export** button in the toolbar
-3. High-resolution PNG (4x scale) is generated
+Choose **Export** to save a PNG. You can use a transparent background and select 2× or 4× viewport resolution or a long edge of 3840 or 7680 pixels, subject to GPU limits.

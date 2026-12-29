@@ -4,7 +4,7 @@
 
 - Desktop 用「打开」或拖放即可。结构、格点和轨迹可以一起打开，各自占用一个标签。也可从「分析 → 格点与等值面」打开临时计算窗口。
 - VS Code 中，CHGCAR、LOCPOT、ELFCAR、Cube、DX、MRC 等文件默认打开格点视图。XSF 可能只含结构，通用 HDF5 文件也可能包含其他数据，这类文件可以从资源管理器选择 `ACoord: Open Structure Editor` 自动识别，或用 `ACoord: Volume Explorer` 明确按格点读取。若系统已指定其他编辑器，可用「重新打开方式」选择 ACoord Field Viewer（限已关联的格式）。
-- Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.3.0"` 安装。
+- Python 的安装与命令行示例见[等值面、切片与格点运算](/python/fields)。
 
 直接打开的文件就是格点 A。空白分析窗口用 Open grid A 选择主文件。要比较两个场，点击 Grid B 或把第二个文件拖到这个按钮上。一起选择 vaspwave.h5 和 vaspout.h5 时，两者作为一份输入。关闭格点标签会终止计算并释放绘图资源。
 
@@ -45,7 +45,7 @@
 
 - 物理坐标为 Å，原点加各步进向量与索引的线性组合给出格点位置。TypeScript 以 x 最快的 Float32Array 存储，Python 以 values[x,y,z] 访问。
 - 周期轴的长度等于采样点数乘步进，开放轴使用采样点数减一。ACoord 导出时保留原始点数。普通 Cube、XSF 和 DX 缺少周期标记时按开放边界处理。
-- 三端共用 vesta.json 和 isosurface.glsl，前表面模式选择最近片元，背面模式最多合成 12 层。Python 使用 VTK Flying Edges，桌面与扩展使用分四面体提取，三角划分、抗锯齿和原子着色可能不同。
+- 三端共用 vesta.json 和 isosurface.glsl，前表面模式选择最近片元。背面模式下，Desktop 和 VS Code 最多合成 12 层，Python 逐层合成到没有可见片元为止。Python 使用 VTK Flying Edges，桌面与扩展使用分四面体提取，三角划分、抗锯齿和原子着色可能不同。
 - 两个图形客户端限制单文件 512 MiB，文本主解析器分 1 MiB 解码，原始字节仍驻留内存。HDF5 限制 256 MiB 和 16,777,216 样点。单个等值面最多 50 万顶点，重复后最多 6400 万体素。Python MRC 使用内存映射，重采样逐层执行。导出、三维提取和格式解压仍需内存。
 
 ## 对照实现和回归测试

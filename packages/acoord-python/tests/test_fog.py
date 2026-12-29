@@ -2,19 +2,26 @@
 
 import json
 import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from ase.build import molecule
-
 from acoord import Style, load, render
 from acoord._views import _prepare
 from acoord.renderer import _depth_weights, _diameter
+from ase.build import molecule
 
 
 class FogTests(unittest.TestCase):
+    def test_generated_style_assets(self):
+        generator = Path(__file__).resolve().parents[2] / "acoord-style" / "build.py"
+        if not generator.is_file():
+            self.skipTest("Style generator is only available in the monorepo")
+        subprocess.run([sys.executable, str(generator), "--check"], check=True)
+
     def test_components(self):
         style = Style()
         self.assertEqual(

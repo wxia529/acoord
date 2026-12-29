@@ -1,140 +1,21 @@
 <img src="media/acoord-icon.png" width="72" alt="ACoord" />
 
-# ACoord
+# ACoord for VS Code
 
-> **Note**: This extension is part of the [acoord monorepo](../../README.md). For development setup, see the monorepo root.
+Open simulation inputs, inspect trajectories and compare scalar fields in your calculation folder.
 
-**License:** MIT  
-**Repository:** https://github.com/wxia529/acoord  
-**Marketplace:** https://marketplace.visualstudio.com/items?itemName=wxia529.acoord
-
-ACoord for VS Code brings structure editing, trajectory inspection and grid analysis into your calculation directory. Open CHGCAR, Cube, DX or MRC directly to inspect a field. For ambiguous formats such as XSF, use **ACoord: Open Structure Editor** to detect the contents or **ACoord: Volume Explorer** to request a grid. Drop another field onto **Grid B** for comparison. **Apply** and **Revert** only affect the current preview. Export PNG, planar averages as CSV, fields as Cube/XSF/DX or coordinates as XYZ. See the [ACoord documentation](https://wxia529.github.io/acoord/) for Desktop modeling and Python automation.
-
-![License](https://img.shields.io/badge/License-MIT-yellow.svg)
-
----
-
-## Features
-
-### Core Capabilities
-
-- **Interactive 3D Viewer** — Real-time rendering with selection, measurement, and editing
-- **Structure Formats** — XYZ, CIF, POSCAR, XDATCAR, OUTCAR, PDB, Gaussian, ORCA, Quantum ESPRESSO, ABACUS STRU, CASTEP, SIESTA, OpenMX, and more
-- **Trajectory Visualization** — Frame-by-frame navigation for MD simulations and geometry optimizations
-- **Crystal Structure Tools** — Lattice editing, supercell generation, periodic bond display
-- **Advanced Display Controls** — Lighting, color schemes, projection modes, atom sizing
-
-### Editing Features
-
-- **Atom Manipulation** — Move, add, delete, copy/paste atoms
-- **Atom Brush** — Drag from an existing atom to pull out one new atom with a capped distance
-- **Ghost Atoms** — Insert H-basis ghost centers at geometric/mass centers with signed normal offsets
-- **Bond Management** — Manual bond creation/deletion, automatic bond detection
-- **Lattice Editing** — Modify unit cell parameters with optional atom scaling
-- **Selection Tools** — Single-click, multi-select, box selection
-- **Measurement** — Bond lengths, bond angles, dihedral angles
-- **Fixed Atoms** — Mark atoms as fixed for geometry optimization (syncs with selective dynamics)
-
-### Display & Visualization
-
-- **Dual Projection Modes** — Orthographic and perspective camera
-- **Lighting System** — Ambient, key, fill, and rim lights with interactive picker
-- **Color Schemes** — Built-in presets (Bright, Jmol) and custom schemes
-- **Axis Indicator** — Real-time 3D orientation overlay
-- **HD Image Export** — High-resolution PNG export from any viewpoint
-- **Supercell Display** — Visualize periodic boundaries with proper bond rendering
-
-### Productivity
-
-- **Format Preservation** — Save GJF, XYZ, ORCA, QE, STRU, OpenMX, and related input files while preserving headers and keywords
-- **Undo/Redo** — Full undo/redo support for all structural edits
-- **Keyboard Shortcuts** — Extensive keyboard bindings for efficient editing
-- **Right-Click Context Menu** — Quick access to atom and bond operations
-- **Element Picker** — Interactive periodic table for element selection
-- **Clipboard Operations** — Copy/paste atoms within and across sessions
-
----
-
-## Supported File Formats
-
-### Full Support (Read + Write)
-
-| Format | Extensions | Notes |
-|--------|------------|-------|
-| **XYZ** | `.xyz` | Trajectory support for multi-frame files |
-| **CIF** | `.cif` | Full crystallographic data |
-| **POSCAR** | `POSCAR`, `CONTCAR`, `.vasp` | Selective dynamics; Direct/Cartesian export choice |
-| **PDB** | `.pdb` | Basic CRYST1 + ATOM/HETATM records |
-| **Gaussian Input** | `.gjf` | Preserves route metadata; supports `X` dummy, `Bq` H-basis ghosts, and element ghosts such as `C-Bq` |
-| **ORCA Input** | `.inp` | Preserves settings/blocks; supports `DA`/`X`/`Xx` dummy and `H:` ghost centers |
-| **Quantum ESPRESSO Input** | `.in`, `.pwi` | `pw.x` lattices and coordinate units; preserves calculation sections |
-| **ABACUS STRU** | `.STRU` | Preserves species, orbitals, movement flags, magnetism, velocity, and spin extras |
-| **OpenMX Input** | `.dat` | Preserves calculation parameters; updates coordinates, lattice, species, and fixed constraints |
-| **ACoord Native** | `.acoord` | JSON format preserving all atom properties |
-
-### Trajectory Support (Read Only)
-
-| Format | Extensions | Notes |
-|--------|------------|-------|
-| **XDATCAR** | `XDATCAR`, `.xdatcar` | VASP MD trajectories |
-| **OUTCAR** | `OUTCAR`, `.outcar` | VASP output with POSITION blocks |
-| **QE Output** | `.out`, `.pwo`, `.log` | Multiple ATOMIC_POSITIONS blocks |
-| **CASTEP Output** | `.castep` | Geometry optimization and MD trajectories |
-
-### Partial Support
-
-| Format | Extensions | Notes |
-|--------|------------|-------|
-| **CASTEP Cell** | `.cell` | LATTICE_CART, POSITIONS_ABS/FRAC, constraints |
-| **SIESTA FDF** | `.fdf` | LatticeVectors, AtomicCoordinates, preserves parameters |
-
----
-
-## Installation
-
-### From VS Code Marketplace
-
-1. Open VS Code
-2. Go to Extensions (Ctrl+Shift+X)
-3. Search for "ACoord"
-4. Click Install
-
-### From Source (Monorepo)
-
-```bash
-# Clone the monorepo
-git clone https://github.com/wxia529/acoord.git
-cd acoord
-
-# Install dependencies (from root)
-npm install
-
-# Build all projects
-npm run build
-
-# Launch from VS Code
-# Press F5 to launch Extension Development Host
-```
-
-### Development
-
-```bash
-# From monorepo root
-npm run watch          # Watch mode for all projects
-npx nx run vscode-acoord:test  # Run unit tests
-```
-
-See [DEVELOPMENT.md](DEVELOPMENT.md) for detailed architecture and contribution guidelines.
-
----
+[Install from Marketplace](https://marketplace.visualstudio.com/items?itemName=wxia529.acoord) · [Install a VSIX](https://wxia529.github.io/acoord/guide/installation.html) · [Try a water molecule](https://wxia529.github.io/acoord/guide/getting-started.html)
 
 ## Quick Start
 
-### Opening a Structure File
+| Input | Action |
+|---|---|
+| CIF, POSCAR or XYZ | Open the file and click the preview icon or run `ACoord: Open Structure Editor`. |
+| XDATCAR or multi-frame XYZ | Use the Trajectory panel to inspect frames. **Save** keeps the sequence. **Save As** exports one frame. |
+| CHGCAR, Cube, DX or MRC | Open the file directly. Drop a second field on **Grid B** to compare them. |
+| XSF with a grid | Run `ACoord: Volume Explorer` to explicitly request a field. |
 
-1. Open any supported structure file in VS Code (e.g., `structure.cif`, `POSCAR`)
-2. Click the **preview icon** in the editor title bar, or
-3. Run `ACoord: Open Structure Editor` from Command Palette (Ctrl+Shift+P)
+In [Volume Explorer](https://wxia529.github.io/acoord/volumes.html), **Apply** and **Revert** affect the current preview. Export a PNG, a planar average as CSV, a grid as Cube/XSF/DX or coordinates as XYZ.
 
 ### Editor layout
 
@@ -334,29 +215,46 @@ ACoord includes a native JSON format that preserves all atom properties:
 
 ---
 
-## Development
+## Supported File Formats
 
-For architecture details and contribution guidelines, see [DEVELOPMENT.md](DEVELOPMENT.md).
+See the [format reference](https://wxia529.github.io/acoord/guide/file-formats.html) for additional geometry readers, constraints and conversion limits.
 
-### Quick Start for Developers
+### Full Support (Read + Write)
 
-```bash
-# Install dependencies
-npm install
+| Format | Extensions | Notes |
+|--------|------------|-------|
+| **XYZ** | `.xyz` | Trajectory support for multi-frame files |
+| **XDATCAR** | `XDATCAR`, `.xdatcar` | Save all frames with the original trajectory |
+| **CIF** | `.cif` | Full crystallographic data |
+| **POSCAR** | `POSCAR`, `CONTCAR`, `.vasp` | Selective dynamics; Direct/Cartesian export choice |
+| **PDB** | `.pdb` | Basic CRYST1 + ATOM/HETATM records |
+| **Gaussian Input** | `.gjf` | Preserves route metadata; supports `X` dummy, `Bq` H-basis ghosts, and element ghosts such as `C-Bq` |
+| **ORCA Input** | `.inp` | Preserves settings/blocks; supports `DA`/`X`/`Xx` dummy and `H:` ghost centers |
+| **Quantum ESPRESSO Input** | `.in`, `.pwi` | `pw.x` lattices and coordinate units; preserves calculation sections |
+| **ABACUS STRU** | `.STRU` | Preserves species, orbitals, movement flags, magnetism, velocity, and spin extras |
+| **OpenMX Input** | `.dat` | Preserves calculation parameters; updates coordinates, lattice, species, and fixed constraints |
+| **ACoord Native** | `.acoord` | JSON format preserving all atom properties |
 
-# Start watch mode (auto-rebuild on save)
-npm run watch
+### Read-only calculation outputs
 
-# Run unit tests
-npx nx run vscode-acoord:test
+| Format | Extensions | Notes |
+|--------|------------|-------|
+| **OUTCAR** | `OUTCAR`, `.outcar` | VASP output with POSITION blocks |
+| **QE Output** | `.out`, `.pwo`, `.log` | Multiple ATOMIC_POSITIONS blocks |
+| **CASTEP Output** | `.castep` | Geometry optimization and MD trajectories |
 
-# Run linting
-npx nx run vscode-acoord:lint
+### Partial Support
 
-# Launch Extension Development Host (F5 in VS Code)
-```
+| Format | Extensions | Notes |
+|--------|------------|-------|
+| **CASTEP Cell** | `.cell` | LATTICE_CART, POSITIONS_ABS/FRAC, constraints |
+| **SIESTA FDF** | `.fdf` | LatticeVectors, AtomicCoordinates, preserves parameters |
 
 ---
+
+## Development
+
+[Architecture and extension debugging](DEVELOPMENT.md) · [Local checks and preview builds](../../CONTRIBUTING.md)
 
 ## License
 

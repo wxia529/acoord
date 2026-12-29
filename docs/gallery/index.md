@@ -1,3 +1,7 @@
+---
+sidebar: false
+---
+
 # Gallery
 
 All seven figures use ACoord Python’s default depth fog. Compare the two orange rims of the nanotube with the orange boundary atoms in the top view of graphene. The far rim fades with distance, while the flat sheet stays clear.

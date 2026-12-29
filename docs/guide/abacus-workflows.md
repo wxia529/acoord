@@ -1,5 +1,10 @@
 # ABACUS BSSE and Optimisation Workflows
 
+Run **ACoord: ABACUS Preflight** to check a saved calculation directory. Open
+**Problems** for INPUT and STRU diagnostics. Checks include declared species,
+ntype, cell volume, KPT, pseudopotential paths and LCAO orbital entries.
+It does not run ABACUS or validate the contents of pseudopotentials.
+
 ACoord understands ABACUS "empty" atoms and can generate the complete input set
 for a counterpoise (BSSE) correction or a geometry / variable-cell relaxation.
 

@@ -67,5 +67,19 @@ This tutorial shows how to visualize molecular dynamics trajectories.
 
 ### Export HD Image
 
-1. Navigate to desired frame
-2. Click the **Export** button in toolbar
+Choose **Export** to save the current frame as a PNG. The available image size depends on GPU limits.
+
+## Compare two saved structures
+
+**ACoord: Compare Structures** reads two saved files and prompts for frames.
+The report lists Cartesian displacement vectors, RMSD, maximum displacement
+and volume change. Check that atom order matches. Periodic mode maps the
+reference fractional coordinates into the target cell before finding the
+nearest image. Neither mode fits a rotation or translation.
+
+## Read the energy trace
+
+In **Trajectory**, click the energy trace or jump to its minimum. Values
+are original calculation energies in eV. Sources are VASP TOTEN, QE total
+energy converted from Ry, CASTEP final energy and XYZ comments with
+`energy=` or `energy_ev=` (unitless values assumed eV). Gaps indicate missing data.

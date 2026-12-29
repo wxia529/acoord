@@ -1,34 +1,18 @@
-# Atom Selection
+# Atom selection
 
-ACoord provides atom selection tools for analysis and editing.
+## Selection methods
 
-## Selection Methods
+Hold modifiers before starting a gesture. **Alt + left-drag** always pans unless you also hold **Shift**.
 
-### Single Selection
+| Goal | Gesture |
+|---|---|
+| Pick a single atom | Click the atom |
+| Add atoms | Hold Shift or Ctrl/Cmd while clicking or dragging |
+| Select an area | Choose Box, Lasso or Brush and left-drag |
+| Remove atoms from the selection | Shift + Alt + left-drag |
+| Clear the selection | Click empty space or press Escape |
 
-- Click on an atom to select it
-- Selected atom highlights with glow effect
-- Info appears in Properties panel
-
-### Multi-Selection
-
-- Hold **Ctrl/Cmd** + click to add/remove atoms from selection
-- All selected atoms highlight
-- Panel shows combined info
-
-### Box Selection
-
-1. Ensure **Select** tool is active (press `V` or click Select button in left toolbar)
-2. Click and drag in empty space (not on an atom)
-3. A selection box appears
-4. Release to select all atoms inside
-5. Hold **Ctrl/Cmd** while releasing to add to selection
-6. Hold **Alt** while releasing to subtract from selection
-
-### Deselect
-
-- Click in empty space
-- Or press **Esc**
+**Visible centers** checks whether another atom covers the projected center. **Sphere** uses a three-dimensional radius around the starting point.
 
 ## Selection Info
 
@@ -52,8 +36,6 @@ Once atoms are selected, you can:
 
 | Key | Action |
 |-----|--------|
-| Click | Select single atom |
-| Ctrl/Cmd+click | Add/remove from selection |
 | Ctrl+A | Select all atoms |
 | Ctrl+I | Invert selection |
 | Esc | Deselect all |

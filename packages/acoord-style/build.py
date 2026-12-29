@@ -1,5 +1,6 @@
 """Compile portable components and schemas beside the existing shared shader assets."""
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -13,13 +14,23 @@ import _palettes  # noqa: E402
 import _radii  # noqa: E402
 import spec  # noqa: E402
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--check", action="store_true", help="Check generated assets without writing")
+args = parser.parse_args()
+
 symbols = chemical_symbols[1:119]
 v = spec.VESTA
 iso = v["isosurface"]
 
 
 def write(name, data):
-    (out / name).write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf8")
+    path = out / name
+    text = json.dumps(data, indent=2, allow_nan=False) + "\n"
+    if args.check:
+        if not path.is_file() or path.read_text(encoding="utf8") != text:
+            raise SystemExit(f"{name} is out of date. Run python packages/acoord-style/build.py")
+    else:
+        path.write_text(text, encoding="utf8")
 
 
 def palette(colors, calibrated=None):
@@ -57,6 +68,17 @@ components = {
     "bonds": {
         k: dict(radius=r, visible=True, split=spec.GEOMETRY["splitWeight"], color="auto")
         for k, r in [("acoord", 0.085), ("vesta", bond)]
+    },
+    "fog": {
+        mode: {
+            "mode": mode,
+            "strength": strength,
+            "clear_zone": 0.15,
+            "start": light["fog_start"],
+            "volume_strength": light["volume_fog_rate"],
+            "volume_start": light["volume_fog_start"],
+        }
+        for mode, strength in (("depth", 0.5), ("classic", light["fog_rate"]), ("none", 0))
     },
     "lighting": {
         "vesta": light,
@@ -128,6 +150,7 @@ presets = {
         atoms=dict(
             colors="jmol" if n == "acoord" else n, radii=n, spacefill="ase" if n == "acoord" else n
         ),
+        fog="depth" if n == "acoord" else "classic",
         lighting=n,
         bonds=n,
         cell=n,
@@ -178,6 +201,24 @@ rgb = choice(hexcolor, arr(unit, minItems=3, maxItems=3))
 direction = arr(dict(type="number"), minItems=3, maxItems=3, **{"not": dict(const=[0, 0, 0])})
 defs = {}
 for name, entry in components.items():
+    if name == "fog":
+        modes = enum(*entry)
+        fields = {
+            "mode": modes,
+            "strength": num,
+            "clear_zone": unit,
+            "start": {"type": "number"},
+            "volume_strength": num,
+            "volume_start": {"type": "number"},
+        }
+        patch = {
+            "type": "object",
+            "properties": {"use": modes, **fields},
+            "additionalProperties": False,
+        }
+        defs[name] = {"oneOf": [modes, patch]}
+        defs[name + "-full"] = obj(fields, fields)
+        continue
     fields = {}
     for variant in entry.values():
         for k, x in variant.items():
@@ -270,13 +311,16 @@ for full in (False, True):
     defs["style" + suffix] = block(
         dict(
             atoms=block({k: ref("atoms." + k + suffix) for k in ("colors", "radii", "spacefill")}),
-            **{k: ref(k + suffix) for k in ("bonds", "lighting", "camera", "cell", "axes")},
+            **{k: ref(k + suffix) for k in ("bonds", "fog", "lighting", "camera", "cell", "axes")},
             isosurface=block(surf),
             background=hexcolor,
             overrides=arr(ref("rule")),
             layers=arr(layer),
         )
     )
+    # Older frozen styles derive classic fog from their embedded lighting fields.
+    if full:
+        defs["style-full"]["required"].remove("fog")
 common = dict(format=dict(const="acoord.style/2"), extends=enum(*presets))
 write(
     "style.schema.json",

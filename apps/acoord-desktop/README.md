@@ -2,7 +2,9 @@
 
 # ACoord Desktop 0.3.0
 
-The editor starts empty. Create a crystal, add an atom or build a nanotube from the welcome screen. Closing the last tab returns to this screen. Use **Open** or drop structures, fields and trajectories together. Each input opens in a tab. **Save as** chooses the serializer before the native destination dialog. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
+Open a structure, field or trajectory by dropping it into the window. Each file opens in a tab. To start without a file, create a crystal, add an atom or build a nanotube from the welcome screen.
+
+[Install](#install-from-github-releases) · [Mouse controls](#shared-mouse-controls) · [Build a model](#modeling) · [Run from source](#build-and-run)
 
 ## Install from GitHub Releases
 
@@ -18,6 +20,8 @@ Open CHGCAR, Cube, DX or MRC directly. Drop a second grid on **Grid B** for arit
 
 ## Workspace
 
+**Save as** lets you select a format before choosing the destination. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
+
 Open files in separate tabs. Each tab keeps its own history, camera, selected atom, display options and recovery copy. Ctrl+N returns to the start screen without closing tabs. Ctrl+W closes the active document. Ctrl+Tab and Ctrl+Shift+Tab cycle through documents. Closing the native window checks all unsaved tabs.
 
 Use Ctrl+Shift+O to browse a folder. The desktop stores the last eight recent file entries locally. The browser preview keeps recent files only for the session. Clear the list from the start screen.
@@ -26,6 +30,11 @@ Use Ctrl+Shift+O to browse a folder. The desktop stores the last eight recent fi
 - Alt+left-drag to pan, Shift+right-drag to rotate and scroll to zoom. Right-click an atom in the list or viewport for editing actions.
 - Press Ctrl+J for the coordinate table. Enter or leaving a field applies one change. Escape cancels it. Fractional coordinates require a unit cell.
 - Drag pane dividers to resize. Ctrl+B and Ctrl+Shift+B toggle the side panes. The layout, theme and language persist locally when storage is available. Choose Tools → Reset layout to restore default pane sizes.
+
+### Windows title bar
+
+
+On Windows the toolbar includes the window controls. Drag the logo or empty title bar space to move the window. Double-click these areas to maximize or restore. The close button next to a filename closes the structure. The far-right close button requests application exit and checks for unsaved edits.
 
 ## Shared mouse controls
 
@@ -51,23 +60,6 @@ Build, selection and measurement tools stay open alongside the canvas. Double-cl
 View → Display style offers ball and stick, space filling, sticks, wireframe and balls. Adjust lighting, quality, bond width and atom scale. Element and atom overrides control individual styles, color, radius, opacity and visibility. The custom preset slot saves settings except per-atom overrides. The settings and visual images do not alter the saved coordinates or the atom count.
 
 Pair cutoffs affect displayed bonds. Periodic images extend up to four repeats per side along each lattice vector. Coordination polyhedra use convex hulls of nearby sites within the chosen cutoff. These are geometric aids. Inspect crystal planes and directions using signed Miller indices and a fractional plane offset. Very large image ranges or neighbor searches are limited to keep the editor responsive.
-
-## Build and run
-
-Use Node 22+, npm, stable Rust, and the native build dependencies for Tauri 2. Linux builds need GTK 3 and WebKitGTK 4.1 development files, a C toolchain and pkg-config. Run from the monorepo root.
-
-```sh
-npm ci
-npm run desktop
-# Browser preview without Rust
-npm run desktop:web
-# Native application and platform bundles
-npm run desktop:build
-# Linux Debian package only, after building acoord-3d
-npm --workspace acoord-desktop run tauri -- build --bundles deb
-```
-
-The executable and packages are under `apps/acoord-desktop/src-tauri/target/release/`. On Linux, a WebGL2-capable WebKitGTK runtime is required. If a driver shows a blank canvas, try launching once with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 ## Modeling
 
@@ -115,6 +107,23 @@ The vertical toolbar is inside the left edge of the viewport. Choose the same to
 
 Unsaved edits are copied to local storage. At startup, select **Recover** or **Discard** for each pending copy. Explicitly saving, undoing to the saved revision or confirming a close clears the active copy. A failed storage write displays a warning. Storage quotas, private browsing, removal of application data and abrupt termination before the write completes can prevent recovery. This snapshot does not include the undo history. Native file dialogs check previously opened files for external changes before replacement. Dragged files do not expose the original path to this check.
 
+## Build and run
+
+Use Node 22+, npm, stable Rust, and the native build dependencies for Tauri 2. Linux builds need GTK 3 and WebKitGTK 4.1 development files, a C toolchain and pkg-config. Run from the monorepo root.
+
+```sh
+npm ci
+npm run desktop
+# Browser preview without Rust
+npm run desktop:web
+# Native application and platform bundles
+npm run desktop:build
+# Linux Debian package only, after building acoord-3d
+npm --workspace acoord-desktop run tauri -- build --bundles deb
+```
+
+The executable and packages are under `apps/acoord-desktop/src-tauri/target/release/`. On Linux, a WebGL2-capable WebKitGTK runtime is required. If a driver shows a blank canvas, try launching once with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
 ## Verification
 
 ```sh
@@ -145,7 +154,3 @@ node --import tsx test/symmetry.mts
 ```
 
 The UI smoke test uses a local Playwright installation and Chromium. Set `PLAYWRIGHT_PATH` to the module directory if it is installed elsewhere. Set `SNAPSHOT_DIR` to an existing output directory to retain screenshots.
-
-## Windows title bar
-
-On Windows the toolbar includes the window controls. Drag the logo or empty title bar space to move the window. Double-click these areas to maximize or restore. The close button next to a filename closes the structure. The far-right close button requests application exit and checks for unsaved edits.

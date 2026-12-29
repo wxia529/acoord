@@ -1,21 +1,6 @@
-# Viewing Structures
+# View and style a structure
 
-This tutorial covers the basics of viewing atomic structures in ACoord.
-
-## Opening a Structure File
-
-1. Open a supported file in VS Code (`.cif`, `.xyz`, `POSCAR`, etc.)
-2. Click the **ACoord Structure Editor** icon in the editor title bar
-3. Or right-click → **Reopen with → ACoord Structure Editor**
-
-## Navigation Controls
-
-| Action | Control |
-|--------|---------|
-| Rotate | Shift + right-drag |
-| Pan | Alt + left-drag |
-| Zoom | Scroll wheel |
-| Reset | Click Reset button in toolbar |
+[Open a structure](/guide/getting-started), then use the [mouse controls](/features/3d-visualization) to frame the atoms you want to compare.
 
 ## Display Settings
 
@@ -42,29 +27,6 @@ This tutorial covers the basics of viewing atomic structures in ACoord.
 1. Open the **Lighting** panel
 2. Adjust Ambient, Key, Fill, or Rim lights
 
-## Selection
+## Check your result
 
-### Select Single Atom
-
-- Click directly on an atom
-
-### Multi-Select
-
-- Hold **Ctrl/Cmd** and click multiple atoms
-
-### Box Select
-
-1. Ensure **Select** tool is active (press `V`)
-2. Click and drag in empty space
-3. Release to select atoms inside box
-4. Hold **Ctrl/Cmd** while releasing to add to selection
-5. Hold **Alt** while releasing to subtract from selection
-
-### Deselect
-
-- Click in empty space or press **Esc**
-
-## Measuring Bonds
-
-1. Select two atoms (Ctrl/Cmd+click both)
-2. Distance displays in the Properties panel
+[Select two atoms](/features/atom-selection) and [measure their distance](/features/bond-measurement). Changing the display radius leaves the atomic coordinates unchanged. Choose **Export** to save the current view as a PNG.
