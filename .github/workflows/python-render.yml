@@ -1,9 +1,10 @@
 name: Python rendering
 on:
   push:
-    paths: ['packages/acoord-python/**', '.github/workflows/python-render.yml']
+    branches: [main, dev]
   pull_request:
-    paths: ['packages/acoord-python/**', '.github/workflows/python-render.yml']
+    branches: [main, dev]
+  workflow_call:
   workflow_dispatch:
 
 permissions:

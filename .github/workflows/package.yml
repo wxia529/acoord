@@ -1,0 +1,138 @@
+name: Package artifacts
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    if: inputs.target == 'python' || inputs.target == 'quick' || inputs.target == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - working-directory: packages/acoord-python
+        run: |
+          python -m pip install build
+          python -m build --wheel
+          python -m pip install dist/*.whl
+          python -m unittest discover -s tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACoord-Python-${{ github.sha }}
+          path: packages/acoord-python/dist/*.whl
+          retention-days: 14
+          if-no-files-found: error
+
+  extension:
+    if: inputs.target == 'vscode' || inputs.target == 'quick' || inputs.target == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check extension version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/vscode-acoord/package.json').version")"
+      - run: npm ci
+      - run: npm --workspace acoord-3d run build
+      - run: npm --workspace acoord run test:unit
+      - run: npx --no-install vsce package --no-dependencies
+        working-directory: apps/vscode-acoord
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACoord-VSIX-${{ github.sha }}
+          path: apps/vscode-acoord/*.vsix
+          retention-days: 14
+          if-no-files-found: error
+  desktop:
+    if: contains(fromJSON('["desktop","windows","linux","macos","all"]'), inputs.target)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.target == 'windows' && '["windows-latest"]' || inputs.target == 'macos' && '["macos-latest"]' || inputs.target == 'linux' && '["ubuntu-24.04"]' || '["macos-latest","windows-latest","ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check desktop versions
+        working-directory: apps/acoord-desktop
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "desktop-v$version"
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          test "$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$version"
+          grep -Fx "version = \"$version\"" src-tauri/Cargo.toml
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm libfuse2t64
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - run: npm --workspace acoord-3d run build
+      - run: mkdir assets
+      - name: Build Windows installer and portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm --workspace acoord-desktop run tauri -- build --bundles nsis
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = "apps/acoord-desktop/src-tauri/target/release"
+          $name = "assets/ACoord-Desktop-$($env:APP_VERSION)-Windows-x64"
+          Compress-Archive -LiteralPath "$dir/acoord-desktop.exe" -DestinationPath "$name.zip"
+          Copy-Item "$dir/bundle/nsis/*.exe" "$name-setup.exe"
+          Get-Item "$name.zip", "$name-setup.exe"
+      - name: Build Linux packages
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: '1'
+        run: |
+          npm --workspace acoord-desktop run tauri -- build --bundles deb,rpm,appimage
+          dir=apps/acoord-desktop/src-tauri/target/release/bundle
+          name="assets/ACoord-Desktop-${APP_VERSION}-Linux-x86_64"
+          cp "$dir"/deb/*.deb "$name.deb"
+          cp "$dir"/rpm/*.rpm "$name.rpm"
+          cp "$dir"/appimage/*.AppImage "$name.AppImage"
+          dpkg-deb --info "$name.deb"
+          rpm -qip "$name.rpm"
+          file "$name.AppImage"
+      - if: runner.os == 'macOS'
+        run: npm --workspace acoord-desktop run tauri -- build --target universal-apple-darwin --bundles app
+      - name: Verify architectures and archive app
+        if: runner.os == 'macOS'
+        working-directory: apps/acoord-desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos
+        run: |
+          app="ACoord Desktop.app"
+          version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          test "$APP_VERSION" = "$version"
+          exe=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+          lipo -archs "$app/Contents/MacOS/$exe"
+          lipo "$app/Contents/MacOS/$exe" -verify_arch arm64 x86_64
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$GITHUB_WORKSPACE/assets/ACoord-Desktop-$version-macOS-universal.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACoord-${{ runner.os }}-${{ github.sha }}
+          path: assets/*
+          retention-days: 14
+          if-no-files-found: error

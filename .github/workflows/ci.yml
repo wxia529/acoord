@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm --workspace acoord run lint
+      - run: npm run build
+        env:
+          NX_DAEMON: 'false'
+      - run: npm --workspace acoord-core test
+      - run: npm --workspace acoord-3d test
+      - run: npm --workspace acoord run test:unit
+      - run: npm run docs:build
+      - run: python -m pip install "./packages/acoord-python[grids]"
+      - run: python -m unittest discover -s packages/acoord-python/tests
+      - run: node --import tsx tests/volumeInterop.mjs
+
+  previews:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/package.yml
+    with:
+      target: quick

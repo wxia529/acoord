@@ -1,0 +1,20 @@
+name: Development Build
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Select a development artifact (quick builds VSIX and wheel)
+        type: choice
+        required: true
+        default: quick
+        options: [quick, all, vscode, python, desktop, windows, macos, linux]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref_type == 'branch'
+    uses: ./.github/workflows/package.yml
+    with:
+      target: ${{ inputs.target }}

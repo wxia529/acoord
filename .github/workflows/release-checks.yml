@@ -1,0 +1,29 @@
+name: Release checks
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a new stable tag on main history
+        env:
+          CREATED: ${{ github.event.created }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          test "$CREATED" = true && test "$FORCED" = false || exit 1
+          [[ "$GITHUB_REF" =~ ^refs/tags/(desktop-|python-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+  ci:
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+  rendering:
+    needs: tag
+    uses: ./.github/workflows/python-render.yml

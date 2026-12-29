@@ -6,6 +6,15 @@ Atomic Coordinate Toolkit — Monorepo for 3D crystal/molecular structure visual
 
 Preserve all project and package version numbers unless the user explicitly requests a version change. A request to commit, tag, push, build, or package alone does not authorize a version change.
 
+## Branch and release policy
+
+- Start routine work on `dev`. Keep `main` stable and use it for reviewed integrations and formal releases. Check status first and preserve local changes.
+- Create short-lived `feature/*`, `fix/*` and `docs/*` branches from `dev` as needed. Merge them into `dev`. Prefer separate worktrees for parallel changes.
+- Branch urgent `hotfix/*` work from `main`, test it, merge into `main` and synchronize the fix back to `dev`.
+- A normal commit or push targets the current development branch. Merge into `main` only when requested and after checks pass. Delete temporary branches only after integration.
+- Use Development Build for previews. Never change package versions for preview builds.
+- Require explicit release authorization before pushing stable tags. Create them from tested commits in `main` history. Never move or reuse published tags. See [the workflow guide](CONTRIBUTING.md).
+
 ## Project Structure
 
 ```

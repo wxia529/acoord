@@ -324,6 +324,10 @@ format may omit populated properties such as constraints, ghost centers or
 calculation settings. See [benchmarks and validation](benchmarks/README.md)
 for reproducible host and Chromium checks, workload definitions and limitations.
 
+## Development
+
+Use [dev](https://github.com/wxia529/acoord/tree/dev) for ongoing work. See [the contribution guide](CONTRIBUTING.md) for branch conventions, CI checks and downloadable development builds.
+
 ## Tagged builds
 
 Push a stable tag matching the corresponding package version to run its workflow. Check the release commit before pushing a tag. The following examples identify three separate release channels.

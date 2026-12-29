@@ -1,13 +1,16 @@
 name: Publish Python package
 on:
   push:
-    tags: ['python-v*']
+    tags: ['python-v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/release-checks.yml
   build:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
