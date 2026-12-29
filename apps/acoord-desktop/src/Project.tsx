@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { JSX } from 'react';
 import { FileBox, Folder, X } from 'lucide-react';
-import { closeFolder, clearRecent, pickFolder, readSelection, recentFiles, watchRecent } from './files.js';
+import { closeFolder, clearRecent, pickFolder, recentFiles, watchRecent } from './files.js';
 import type { ProjectEntry } from './files.js';
 import './project.css';
 
@@ -26,7 +26,7 @@ function branch(entry: ProjectEntry, open: (item: ProjectEntry) => void, root = 
 
 /** Offer authorized project files and recent selections to the regular document loader. */
 export function useProject(
-  load: (input: { name: string; text: string }) => Promise<void>,
+  load: (input: ProjectEntry[]) => Promise<void>,
   report: (e: unknown) => void,
   t: (s: string) => string,
 ): ProjectView {
@@ -45,7 +45,7 @@ export function useProject(
   }, []);
 
   const open = (entry: ProjectEntry): void => {
-    void readSelection(entry).then(load).catch(report);
+    void load([entry]).catch(report);
   };
   const openFolder = (): void => {
     void pickFolder().then(result => {

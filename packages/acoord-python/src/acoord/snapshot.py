@@ -33,7 +33,7 @@ def save(scene, path):
         )
     doc = {
         "format": FORMAT,
-        "preset": scene.preset,
+        "preset": scene.palette,
         "material": asdict(scene.material),
         "view": asdict(scene.view),
         "rules": scene.rules,
@@ -48,6 +48,14 @@ def save(scene, path):
         "bonds": scene.bonds,
         "surfaces": meshes,
     }
+    if scene.mesh_signs:
+        doc["mesh_signs"] = scene.mesh_signs
+    if scene.appearance_doc is not None:
+        doc["appearance"] = scene.appearance_doc
+    if scene.surface_signs:
+        doc["surface_signs"] = scene.surface_signs
+    if scene.spacefill_radii is not None:
+        doc["spacefill_radii"] = scene.spacefill_radii.tolist()
     text = json.dumps(doc, indent=2, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n", encoding="utf-8")
@@ -87,12 +95,7 @@ def restore(path):
         ):
             raise ValueError("Invalid cell or site ids")
         for i, j, dashed in doc["bonds"]:
-            if (
-                type(i) is not int
-                or type(j) is not int
-                or not 0 <= i < j < n
-                or type(dashed) != bool
-            ):
+            if type(i) is not int or type(j) is not int or not 0 <= i < j < n or type(dashed) != bool:
                 raise ValueError("Invalid bond")
         scene = Scene(
             cell,
@@ -109,14 +112,16 @@ def restore(path):
             view=View(**doc["view"]),
             material=Material(**doc.get("material", {})),
         )
+        if "spacefill_radii" in doc:
+            scene.spacefill_radii = array("spacefill_radii", (n,))
+            if np.any(scene.spacefill_radii <= 0):
+                raise ValueError("Invalid spacefill radii")
         for r in doc["rules"]:
             scene.style(**r)
         for mesh in doc["surfaces"]:
 
             def unpack(key, dtype, mesh=mesh):
-                return np.frombuffer(
-                    b64decode(mesh[key], validate=True), dtype=dtype
-                ).reshape(-1, 3)
+                return np.frombuffer(b64decode(mesh[key], validate=True), dtype=dtype).reshape(-1, 3)
 
             p = unpack("points", "<f8")
             normals = unpack("normals", "<f8")
@@ -129,6 +134,28 @@ def restore(path):
             ):
                 raise ValueError("Invalid mesh")
             scene.surfaces.append((p, normals, faces, tuple(mesh["color"])))
+        if "surface_signs" in doc:
+            signs = doc["surface_signs"]
+            if (
+                not isinstance(signs, list)
+                or len(signs) != len(scene.surfaces)
+                or any(s not in (None, "positive", "negative") for s in signs)
+            ):
+                raise ValueError("Invalid surface signs")
+            scene.surface_signs = signs
+        if "mesh_signs" in doc:
+            signs = doc["mesh_signs"]
+            if (
+                not isinstance(signs, list)
+                or len(signs) != len(scene.surfaces)
+                or any(s not in ("positive", "negative") for s in signs)
+            ):
+                raise ValueError("Invalid mesh signs")
+            scene.mesh_signs = signs
+        if "appearance" in doc:
+            from .styles import Style
+
+            scene.configure(appearance=Style.from_dict(doc["appearance"]))
         return scene
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise ValueError(f"Invalid scene: {exc}") from exc

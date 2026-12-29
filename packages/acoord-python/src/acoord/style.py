@@ -4,13 +4,32 @@ import json
 import re
 from pathlib import Path
 
+from .appearance import View
 from .scene import load
 from .spec import VESTA
+from .styles import FORMAT, Style
 
 
-def load_figure(source, config):
+def load_figure(source, config, **inputs):
     """Expand the requested boundary and apply element overrides to all images."""
     doc = json.loads(Path(config).read_text(encoding="utf8"))
+    if isinstance(doc, dict) and doc.get("format") == FORMAT:
+        return load(source, **inputs).configure(appearance=Style.from_dict(doc))
+    if inputs:
+        raise ValueError("Legacy configs include input settings")
+    if isinstance(source, (str, Path)) and Path(source).suffix.lower() == ".json":
+        raise ValueError("Apply figure settings to the original crystal")
+    style = migrate(doc)
+    scene = load(source, preset="vesta", boundary=doc["boundary"])
+    scene.configure(**{k: doc[k] for k in ("style", "view", "cell", "rotate")})
+    for r in style.overrides:
+        if r["element"] in scene.symbols:
+            scene.style(**r)
+    return scene
+
+
+def migrate(doc):
+    """Extract reusable appearance only. load_figure also restores pose and boundary."""
     keys = {"format", "preset", "boundary", "style", "cell", "view", "rotate"}
     if (
         not isinstance(doc, dict)
@@ -22,10 +41,10 @@ def load_figure(source, config):
         or not isinstance(doc.get("elements", {}), dict)
     ):
         raise ValueError("Invalid VESTA settings")
-    if isinstance(source, (str, Path)) and Path(source).suffix.lower() == ".json":
-        raise ValueError("Apply figure settings to the original crystal")
-    scene = load(source, preset="vesta", boundary=doc["boundary"])
-    scene.configure(**{k: doc[k] for k in ("style", "view", "cell", "rotate")})
+    View(**{k: doc[k] for k in ("style", "view", "cell", "rotate")})
+    if doc["boundary"] not in ("cell", "complete", "closed"):
+        raise ValueError("Unknown boundary")
+    style = Style("vesta", cell={"visible": doc["cell"]})
     for symbol, rule in doc.get("elements", {}).items():
         if (
             symbol not in VESTA["covalent"]
@@ -33,11 +52,11 @@ def load_figure(source, config):
             or not isinstance(rule, dict)
             or rule.keys() - {"color", "scale"}
             or ("color" in rule and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(rule["color"])))
-            or ("scale" in rule and not (
-                type(rule["scale"]) in (int, float) and 0 < rule["scale"] <= 100
-            ))
+            or (
+                "scale" in rule
+                and not (type(rule["scale"]) in (int, float) and 0 < rule["scale"] <= 100)
+            )
         ):
             raise ValueError(f"Invalid VESTA override for {symbol}")
-        if symbol in scene.symbols:
-            scene.style(element=symbol, **rule)
-    return scene
+        style.override(element=symbol, **rule)
+    return style

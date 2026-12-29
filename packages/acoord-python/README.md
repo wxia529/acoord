@@ -14,7 +14,7 @@ python -m pip install acoord==0.2.2
 python -m acoord --list-presets
 ```
 
-Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `vesta` 和 `jmol`。也可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
+Windows PowerShell 用 `.\.venv\Scripts\Activate.ps1` 替换 `source` 那一行。预设列表应包含 `acoord`、`vesta` 和 `jmol`。也可[下载仓库 ZIP](https://github.com/wxia529/acoord/archive/refs/heads/main.zip)，解压后在仓库根目录执行 `python -m pip install ./packages/acoord-python`。开发时可改用 `python -m pip install -e ./packages/acoord-python`。
 
 
 ## 第一次出图
@@ -61,13 +61,21 @@ python -m pip install "acoord[iso]==0.2.2"
 
 | preset | 默认元素外观 | 球棍球半径倍率 | 键半径 |
 |---|---|---|---|
-| `vesta`（默认） | VESTA 风格配色，按已有样图校准的光照及显示半径 | 0.40 | 0.10 Å |
-| `jmol` | Jmol 配色，ASE 共价半径，较弱的高光 | 0.45 | 0.12 Å |
+| `acoord`（默认） | Jmol 配色，R4 球棍半径，ASE 共价半径空间填充，E2 光照 | 1.00 | 0.085 Å |
+| `vesta` | VESTA 配色、光照及显示半径 | 0.40 | 0.10 Å |
+| `jmol` | 仅将 VESTA 的元素配色替换为 Jmol，其他参数与 VESTA 相同 | 0.40 | 0.10 Å |
 
-两者都是 ACoord 的绘图预设。基础配色采用 [pymatgen 的元素配色表](https://github.com/materialsproject/pymatgen/blob/v2025.6.14/src/pymatgen/vis/ElementColorSchemes.yaml)，许可见包内 LICENSE-pymatgen.txt。部分颜色按参考图校准。两套配色未收录的 110–118 号元素用中性灰。未指定显示半径的元素用 ASE 共价半径。各预设均覆盖 118 种元素。显示半径和成键距离分别处理，切换风格不改变结构和连接关系。不同程序或版本的默认参数可能有差异。
+`acoord` 的球棍直接使用 [118 种元素的 R4 最终显示半径](src/acoord/_radii.py)，默认倍率为 1.00。空间填充使用 ASE 共价半径，部分重元素使用 ASE 占位值。显示半径不参与成键判断。E2 使用可见原子球近似环境光遮蔽，球棍和空间填充的强度分别为 0.30 和 0.45。
+
+跨端的 `acoord.style/1` 文件仍限于 VESTA。
+
+`vesta` 和 `jmol` 的基础配色采用 [pymatgen 的元素配色表](https://github.com/materialsproject/pymatgen/blob/v2025.6.14/src/pymatgen/vis/ElementColorSchemes.yaml)，许可见包内 LICENSE-pymatgen.txt。部分颜色按参考图校准。两套配色未收录的 110–118 号元素用中性灰。未指定显示半径的元素用 ASE 共价半径。各预设均覆盖 118 种元素。显示半径和成键距离分别处理，切换风格不改变结构和连接关系。不同程序或版本的默认参数可能有差异。
 
 ```bash
 acoord --list-presets
+acoord examples/1527821.cif --preset acoord --style ball-stick -o output/r4.png
+acoord examples/1527821.cif --preset acoord --style spacefill -o output/ase.png
+acoord examples/1527821.cif -o output/default.png
 acoord examples/1527821.cif -o output/ball_stick.png
 acoord examples/1527821.cif --preset vesta --style spacefill -o output/spacefill.png
 acoord examples/1527821.cif --preset jmol --style ball-stick -o output/jmol.png
@@ -94,6 +102,37 @@ render(scene, "output/side.png", view="side", cell=False)
 # 单次调用也可以直接输入路径或三维周期 ASE Atoms
 render("structure.cif", "output/ball.png", size=(1600, 1600))
 ```
+
+### 等值面
+
+| 预设 | 正值 / 负值 | 材质 | 默认 opacity | 混合 |
+|---|---|---|---|---|
+| ACoord | `#9766E8` / `#22C99A` | M5e 均衡玻璃 | 0.40 | P2，每层直接使用输入值 |
+| VESTA、Jmol | 黄 / 青 | VESTA | 0.49 | P1，按前面或背面模式进行指数换算 |
+
+`acoord density.cube --iso 0.02 -o density.png` 使用默认方案。可通过 `--opacity` 或 Python 的 `opacity` 覆盖预设。手动指定的颜色和按势能映射的颜色在切换预设时保留。旧 JSON 中已保存的颜色和不透明度优先。默认背面模式从远到近逐层绘制，到没有可见片元时停止。前面模式仅保留最近的可见面。
+
+### 晶胞和坐标轴
+
+Python API 和命令行的所有预设均默认显示 C1 坐标轴，并共用相同的尺寸与避让规则。各预设保留自身的基础取景、晶胞和材质。旧场景未指定 `axes` 时也会显示坐标轴。
+
+C1 坐标轴固定在左下角，边距为画布短边的 3%，字母使用粗斜体并按字形居中。以短边 724 px 为例，轴长 60 px，字号 23 px，安全间距 12 px。自动取景先将主体向右或向上轻移，空间不足时每次将主体缩小初始尺寸的 1/45，最多缩小 20 次。指定固定像素比例时不自动移动或缩放主体，因此坐标轴可能与结构重叠。晶胞和左下角的 a、b、c 坐标轴可以独立控制。关闭坐标轴后无需为其避让。`acoord` 预设继续使用 E4 晶胞和 C+ 构图，初始目标填充率为 90%。
+
+```sh
+acoord examples/cumof.cif --preset acoord --no-axes -o cell.png
+acoord examples/cumof.cif --preset acoord --no-cell --axes -o axes.png
+```
+
+```python
+from acoord import load, render
+
+scene = load("examples/cumof.cif", preset="acoord")
+render(scene, "cell.png", axes=False)  # 仅本次关闭坐标轴
+scene.configure(axes=False)          # 保存为场景默认设置
+scene.save("figure.json")
+render(scene, "atoms.png", cell=False)
+```
+
 
 render 返回 Pillow RGB 图像。省略输出路径时只返回内存图像。load 负责读取、边界和等值面，可复用场景。可用自己的结构文件替换 structure.cif，或运行 `python examples/render.py examples/1527821.cif` 试用附带的公开样例。
 
@@ -178,15 +217,74 @@ configure 和 style 修改场景，render 的显示参数仅覆盖当次调用�
 - ASE 按 CIF 对称操作展开常规晶胞，保留原晶胞。部分占位只显示主元素。示例来自 COD 1527821，原始来源和文献见 CIF 文件头。
 - cell 采用半开区间 [0,1)，closed 保留 [0,1] 对面、棱、角的周期像。默认 complete 在 closed 上按内置的距离规则和搜索方向补一层配位原子，再补外侧配体相连的氢。两种画法共用这批原子。不会无限延伸网络，复杂边界可能与 VESTA 的递归搜索不同。counts 依次为展开晶胞数、补配位前的显示数和最终显示数。
 - top、side、end 分别正对 ab、ac、bc 面，第一条晶轴向右，第二条晶轴在画面上指向上半平面。正交投影，默认 1920 × 1920，三倍超采样，Lanczos 缩小，PNG 标注 600 dpi。显存不足时先降低 --ss。
-- 默认 vesta 风格下，空间填充采用预设显示半径，球棍采用其 0.4 倍，双色键半径 0.10 Å，分色位置从中点沿键方向偏移 0.5 倍球半径之差。晶胞线为黑色，半径 0.011 Å。
+- VESTA 和 Jmol 风格下，空间填充采用预设显示半径，球棍采用其 0.4 倍，双色键半径 0.10 Å，分色位置从中点沿键方向偏移 0.5 倍球半径之差。晶胞线为黑色，半径 0.011 Å。
 - VESTA 预设使用环境项 0.30、漫反射 0.70、球高光 0.80、指数 25.6，键高光 0.90、指数 108。以最长晶格矢量的长度 L 归一化相对晶胞中心的观察坐标，高光半程向量为 normalize(−0.148 x/L, −0.148 y/L, 1)，雾化权重为 clamp(0.30 × (0.428 − z/L), 0, 1)。这些参数由参考图估计。体数据场景沿用 0.012 × (0.50 − z)。
 - 在 Python 中使用 `render(scene, size=(3543, 2952), pixels_per_angstrom=117.2)` 固定输出比例。切换球棍和空间填充时，晶胞位置与大小保持一致。省略该参数可自动适应画布，手动指定过大的比例可能导致裁切。
 - VASP 等值面默认以 e/Bohr³ 输入密度阈值，使用 --unit angstrom 可改用 e/Å³。LOCPOT 使用 eV，ELFCAR 使用无量纲值，Cube 采用原始标量。
 
 
+## 组合风格与本地覆盖
+
+Python 的 `appearance` 接受一套 `Style`。用 `style` 选择球棍或空间填充，`preset` 和 `appearance` 二选一。成键规则、晶胞边界、等值面阈值、相机姿态和输出尺寸独立于外观。
+
+```python
+from acoord import Style, load, render
+
+paper = Style("acoord", name="Paper")
+paper.atoms.colors = "vesta"
+paper.atoms.colors.elements["O"] = "#D63F40"
+paper.atoms.radii.scale = 1.05
+paper.atoms.spacefill = "ase"
+paper.bonds.radius = 0.08
+paper.lighting.use("acoord")
+paper.lighting.ambient = 0.48
+paper.lighting.direction = [-0.4, 0.5, 1]
+paper.cell.node_size = 4
+paper.axes.scale = 0.85
+paper.camera.fit = 0.88
+paper.override(element="Y", scale=1.15)
+
+scene = load("examples/1527821.cif")
+render(scene, "paper.png", appearance=paper, rotate=(20, -15, 0))
+paper.save("paper.acoord-style.json")
+paper.save("fixed.acoord-style.json", frozen=True)
+scene.configure(appearance=Style.load("fixed.acoord-style.json"))
+scene.save("paper-scene.json")
+```
+
+`Style.components()` 列出可选子方案。可用 `paper.diff()` 查看显式改动，`paper.resolve()` 查看完整参数。`paper.lighting.reset()` 只重置灯光，`paper.reset()` 重置所有改动。列表通过整体赋值、`override()` 或 `layer()` 更新。
+
+- 配色支持 `jmol`、`vesta`、`scientific`、`nature`、`mineral`。球棍半径可选 `acoord` 或 `vesta`，空间填充半径可选 `ase` 或 `vesta`。各自的 `elements` 表以元素符号索引，半径单位为 Å。
+- `lighting.ao` 和 `lighting.spacefill_ao` 分别控制两种模型的环境光遮蔽。VESTA 默认使用正面光，启用遮蔽或改变光向会使用方向光着色。`cell` 的 `screen` 模式用像素线宽，`world` 模式用 Å 表示圆柱半径。`axes.visible = False` 可关闭坐标轴。
+- 原子覆盖按元素、位点、周期镜像、显示索引依次生效。同级后写的字段优先，已有的 `scene.style(...)` 最后应用。索引从 0 开始。可用 `scene.add_image(0, (2,0,0))` 添加周期像，再用 `paper.override(site=0, image=[2,0,0], visible=False)` 单独隐藏。用 `paper.override(bond=0, color="#406080", radius=0.12)` 设置指定键。依赖索引的规则只适合对应结构。
+- `acoord.style/2` 的 Linked 保存基准预设和显式配置，Frozen 保存解析后的 118 元素表、模型标识和参数。加载 Frozen 后重置会回到冻结值。场景 `acoord/1` 内嵌冻结外观。旧 `acoord.style/1` 可用 `Style.load` 提取可复用外观，用 `load_figure` 还原原来的边界和视角。Desktop 和 VS Code 当前仍使用旧版风格文件。
+
+### 独立设置多个等值面
+
+```python
+from acoord import Style, load, render
+
+s = Style("acoord")
+s.isosurface.colors = "violet-mint"
+s.isosurface.material = "balanced-glass"
+s.isosurface.blend = "p2"
+s.layer(sign="negative", material="vesta", blend="p1", opacity=0.22)
+s.layer(index=0, color="#A47BFF", opacity=0.58)
+scene = load("difference.cube", iso=[0.002, 0.005])
+print(scene.mesh_signs)
+render(scene, "layers.png", appearance=s, mode="back")
+```
+
+层索引对应实际生成的 `scene.surfaces`，按阈值、重复单元、正负号排列，未生成的曲面不占编号。索引规则优先于符号规则。显式颜色或势能映射会保留，指定层的 `color` 可以覆盖它们。`opacity=` 渲染参数统一覆盖所有层。背面模式在同一深度序列中混合所有材质。
+
+```bash
+acoord examples/1527821.cif --config examples/paper.acoord-style.json -o paper.png
+acoord difference.cube --iso 0.002 --config examples/paper.acoord-style.json -o density.png
+```
+
 ## 开发与验证
 
-在 `src/acoord/presets.py` 的内置预设表中添加 Preset，提供配色、半径与 Material。Python 和命令行共享预设表。成键启发式规则在 `bonds.py`，使用元素对的距离上限或共价半径之和的 1.15 倍，混合体系会抑制金属之间的连线。显示键仅供绘图，特殊配位环境请核对距离。运行 `python -m unittest discover -s tests` 验证预设和场景兼容性。
+在仓库根目录运行 `python packages/acoord-style/build.py` 生成共享的 `styles.json` 和 `style.schema.json`。Python 和命令行共享预设表。成键启发式规则在 `bonds.py`，使用元素对的距离上限或共价半径之和的 1.15 倍，混合体系会抑制金属之间的连线。显示键仅供绘图，特殊配位环境请核对距离。运行 `python -m unittest discover -s tests` 验证预设和场景兼容性。
 
 ## 在 Desktop、VS Code 和 Python 中复用 VESTA 风格
 

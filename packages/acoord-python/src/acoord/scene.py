@@ -13,7 +13,7 @@ from ase.neighborlist import neighbor_list
 from . import appearance, snapshot
 from .grid import Grid
 from .bonds import bond_rules
-from .presets import DEFAULT_PRESET, Material, get_preset
+from .presets import DEFAULT_PRESET, Material, get_preset, surface_rgb
 
 
 @dataclass
@@ -32,23 +32,50 @@ class Scene:
     view: appearance.View = field(default_factory=appearance.View)
     rules: list = field(default_factory=list)
     material: Material = field(default_factory=Material)
+    spacefill_radii: np.ndarray | None = None
+
+    # None entries identify explicit RGB or per-vertex potential colours.
+    surface_signs: list = field(default_factory=list)
+
+    mesh_signs: list = field(default_factory=list)
+    appearance_doc: dict | None = None
+    bond_styles: dict = field(default_factory=dict)
 
     @property
     def preset(self):
         """Name of the active preset, or embedded for a legacy snapshot."""
-        return self.palette
+        return self.appearance_doc["extends"] if self.appearance_doc else self.palette
 
     def with_preset(self, name):
         """Return an independent styled view sharing the original geometry."""
         return replace(self, rules=self.rules.copy()).configure(preset=name)
 
-    def configure(self, *, preset=None, **settings):
+    def configure(self, *, preset=None, appearance=None, **settings):
         """Set persistent view defaults and return this scene."""
         view = self.view.updated(**settings)
+        if appearance is not None:
+            from .styles import Style
+
+            if preset is not None or not isinstance(appearance, Style):
+                raise ValueError("Use a Style without preset")
+            self.appearance_doc = appearance.document(frozen=True)
+        if preset is None and self.appearance_doc and "cell" in settings:
+            # An explicit view setting takes priority over the style default.
+            from copy import deepcopy
+
+            self.appearance_doc = deepcopy(self.appearance_doc)
+            self.appearance_doc["frozen"]["cell"]["visible"] = view.cell
         if preset is not None:
             theme = get_preset(preset)
+            self.appearance_doc = None
             self.radii, self.colors = theme.elements(self.symbols)
+            self.spacefill_radii = theme.spacefill(self.symbols)
             self.palette, self.material = theme.name, theme.material
+            if self.surface_signs:
+                self.surfaces = [
+                    (p, n, ids, surface_rgb(theme.name, label) if label else color)
+                    for (p, n, ids, color), label in zip(self.surfaces, self.surface_signs, strict=True)
+                ]
         self.view = view
         return self
 
@@ -94,6 +121,8 @@ class Scene:
         self.positions = np.vstack((self.positions, position))
         self.site_ids = np.append(self.site_ids, int(site))
         self.symbols = [*self.symbols, symbol]
+        if self.spacefill_radii is not None:
+            self.spacefill_radii = np.append(self.spacefill_radii, self.spacefill_radii[base])
         self.radii = np.append(self.radii, self.radii[base])
         self.colors = np.vstack((self.colors, self.colors[base]))
         self.bonds = self.bonds + new_bonds
@@ -139,6 +168,8 @@ def load(
     if boundary not in ("complete", "closed", "cell"):
         raise ValueError("Unknown boundary")
     surfaces = []
+    surface_signs = []
+    mesh_signs = []
     repeat = np.asarray(repeat)
     if repeat.shape != (3,) or repeat.dtype.kind not in "iu" or min(repeat) < 1:
         raise ValueError("Expected three positive integer repeats")
@@ -161,7 +192,11 @@ def load(
         from .grid_io import read_grids, channel as select
         from .volume import contours
 
-        field = source if isinstance(source, Grid) else select(read_grids(source, format=format, dataset=dataset), channel)
+        field = (
+            source
+            if isinstance(source, Grid)
+            else select(read_grids(source, format=format, dataset=dataset), channel)
+        )
         if ((repeat > 1) & ~field.periodic).any():
             raise ValueError("Cannot repeat an open grid axis")
         atoms = field.atoms.copy() if field.atoms is not None else Atoms()
@@ -171,10 +206,16 @@ def load(
         if iso is not None:
             mapping = select(read_grids(potential)) if potential else None
             for level in np.atleast_1d(iso):
-                meshes = contours(field, level, unit, mapping, limit, sign, colors)
+                meshes = contours(field, level, unit, mapping, limit, sign, colors, signed=True)
                 for image in product(*(range(n) for n in repeat)):
                     shift = image @ field.cell - field.origin
-                    surfaces.extend((p + shift, n, ids, c) for p, n, ids, c in meshes)
+                    for label, (p, n, ids, color) in meshes:
+                        automatic = mapping is None and label not in (colors or {})
+                        mesh_signs.append(label)
+                        surface_signs.append(label if automatic else None)
+                        if automatic:
+                            color = surface_rgb(theme.name, label)
+                        surfaces.append((p + shift, n, ids, color))
         if not len(atoms):
             if not surfaces:
                 raise ValueError("Specify an iso threshold for a pure grid")
@@ -190,6 +231,8 @@ def load(
                 surfaces,
                 np.empty(0, dtype=int),
                 material=theme.material,
+                surface_signs=surface_signs,
+                mesh_signs=mesh_signs,
             )
     else:
         atoms = source.copy() if isinstance(source, Atoms) else read(source)
@@ -200,10 +243,7 @@ def load(
         or abs(atoms.cell.volume) < 1e-9
     ):
         raise ValueError("Expected a nonempty 3D periodic crystal")
-    if any(
-        len(o) > 1 or min(o.values()) < 0.9999
-        for o in atoms.info.get("occupancy", {}).values()
-    ):
+    if any(len(o) > 1 or min(o.values()) < 0.9999 for o in atoms.info.get("occupancy", {}).values()):
         warnings.warn("Partial occupancy: only the dominant element per site is drawn.")
     if np.any(repeat != 1):
         atoms = atoms.repeat(tuple(repeat))
@@ -218,7 +258,10 @@ def load(
     sites = {}
     for i, p in enumerate(frac):
         for shift in product(
-            *[(0, 1) if periodic and x == 0 and boundary != "cell" else (0,) for x, periodic in zip(p, atoms.pbc)]
+            *[
+                (0, 1) if periodic and x == 0 and boundary != "cell" else (0,)
+                for x, periodic in zip(p, atoms.pbc)
+            ]
         ):
             sites[i, shift] = len(sites)
     closed = len(sites)
@@ -232,9 +275,7 @@ def load(
                     continue
                 low, high, mode, dashed = rules[pair]
                 if low < d <= high:
-                    graph[i].append(
-                        (j, s, mode == 2 or (mode == 1 and not reverse), dashed)
-                    )
+                    graph[i].append((j, s, mode == 2 or (mode == 1 and not reverse), dashed))
                     break
     if boundary == "complete":
         for i, t in list(sites):
@@ -268,5 +309,8 @@ def load(
         surfaces,
         np.array([i for i, t in sites]),
         material=theme.material,
+        spacefill_radii=theme.spacefill(names),
+        surface_signs=surface_signs,
+        mesh_signs=mesh_signs,
         metadata={"boundary": boundary, "iso": iso, "unit": unit, "periodic": atoms.pbc.tolist()},
     )

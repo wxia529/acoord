@@ -1,38 +1,23 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
-interface OpenedFile {
-  name: string;
-  text: string;
-}
+import { FIELD_LIMIT } from 'acoord-core/io/fileSession.js';
 
-/** Open a UTF-8 structure selected by the user, returning null on cancellation. */
-export async function openFile(): Promise<OpenedFile | null> {
-  if (isTauri()) {
-    const result = await invoke<OpenedFile | null>('open_file');
-    if (result) changed();
-    return result;
-  }
-
-  return new Promise((resolve, reject) => {
+/** Use the same file handles for recent files, native selections and browser drops. */
+export async function openFile(): Promise<ProjectEntry[]> {
+  if (isTauri()) return invoke<ProjectEntry[]>('open_file');
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.hidden = true;
-    input.oncancel = () => {
-      input.remove();
-      resolve(null);
-    };
-    input.onchange = () => {
-      const file = input.files?.[0];
-      input.remove();
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      readBrowserFile(file).then(resolve, reject);
-    };
-    document.body.append(input);
+    input.multiple = true;
+    input.oncancel = () => resolve([]);
+    input.onchange = () => resolve(browserEntries(Array.from(input.files ?? [])));
     input.click();
   });
+}
+
+/** Wrap browser files without decoding a potentially binary field. */
+export function browserEntries(files: File[]): ProjectEntry[] {
+  return files.map((file) => ({ name: file.name, id: null, file, children: [] }));
 }
 
 /** Save to a user-selected destination or request a browser download. */
@@ -76,8 +61,11 @@ function download(name: string, url: string): boolean {
 export async function confirmDiscard(count = 1): Promise<boolean> {
   const chinese = document.documentElement.lang.startsWith('zh');
   if (isTauri()) return invoke<boolean>('confirm_discard', { count, chinese });
-  if (chinese) return window.confirm(count > 1 ? `放弃全部 ${count} 个文档的未保存更改？` : '放弃未保存的更改？');
-  return window.confirm(count > 1 ? `Discard unsaved changes in all ${count} documents?` : 'Discard unsaved changes?');
+  if (chinese)
+    return window.confirm(count > 1 ? `放弃全部 ${count} 个文档的未保存更改？` : '放弃未保存的更改？');
+  return window.confirm(
+    count > 1 ? `Discard unsaved changes in all ${count} documents?` : 'Discard unsaved changes?',
+  );
 }
 
 export interface ProjectEntry {
@@ -94,14 +82,15 @@ function changed(): void {
   window.dispatchEvent(new Event(changeEvent));
 }
 
-async function readBrowserFile(file: File): Promise<OpenedFile> {
-  const text = await file.text();
-  const index = browserHistory.findIndex(item => item.file === file);
+async function readBrowserFile(file: File): Promise<ArrayBuffer> {
+  if (file.size > FIELD_LIMIT) throw new Error('File exceeds 512 MiB');
+  const bytes = await file.arrayBuffer();
+  const index = browserHistory.findIndex((item) => item.file === file);
   if (index >= 0) browserHistory.splice(index, 1);
   browserHistory.unshift({ name: file.name, file, id: null, children: [] });
   browserHistory.splice(8);
   changed();
-  return { name: file.name, text };
+  return bytes;
 }
 
 /** Subscribe to changes in the current window's file history. */
@@ -123,9 +112,9 @@ export async function clearRecent(): Promise<void> {
 }
 
 /** Resolve a picker-issued handle without accepting arbitrary filesystem paths. */
-export async function readSelection(item: ProjectEntry): Promise<OpenedFile> {
+export async function readSelection(item: ProjectEntry): Promise<ArrayBuffer> {
   if (item.file) return readBrowserFile(item.file);
-  const input = await invoke<OpenedFile>('read_selection', { id: item.id });
+  const input = await invoke<ArrayBuffer>('read_selection', { id: item.id });
   changed();
   return input;
 }
@@ -156,13 +145,16 @@ function browserTree(files: File[]): ProjectEntry {
 /** Select a directory and enumerate files without reading their contents. */
 export async function pickFolder(): Promise<ProjectEntry | null> {
   if (isTauri()) return invoke<ProjectEntry | null>('open_folder');
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.setAttribute('webkitdirectory', '');
     input.multiple = true;
     input.hidden = true;
-    input.oncancel = () => { input.remove(); resolve(null); };
+    input.oncancel = () => {
+      input.remove();
+      resolve(null);
+    };
     input.onchange = () => {
       const files = Array.from(input.files ?? []);
       input.remove();

@@ -2,11 +2,15 @@
 
 ## 从哪里打开
 
-- Desktop 在「分析 → 格点与等值面」中打开独立对话框。英文菜单为 Analyze → Volume explorer。
-- VS Code 在命令面板运行 `ACoord: Volume Explorer`。计算在扩展宿主的独立工作线程中完成。
+- Desktop 用「打开」或拖放即可。结构、格点和轨迹可以一起打开，各自占用一个标签。也可从「分析 → 格点与等值面」打开临时计算窗口。
+- VS Code 中，CHGCAR、LOCPOT、ELFCAR、Cube、DX、MRC 等文件默认打开格点视图。XSF 可能只含结构，通用 HDF5 文件也可能包含其他数据，这类文件可以从资源管理器选择 `ACoord: Open Structure Editor` 自动识别，或用 `ACoord: Volume Explorer` 明确按格点读取。若系统已指定其他编辑器，可用「重新打开方式」选择 ACoord Field Viewer（限已关联的格式）。
 - Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.2.2"` 安装。
 
-格点窗口独立于结构编辑器。使用 Open grid A 打开主文件。Grid B 用于加减、重采样和静电势映射。关闭面板会释放计算线程及图形资源，原始文档不受影响。请在关闭前导出需要保留的结果。
+直接打开的文件就是格点 A。空白分析窗口用 Open grid A 选择主文件。要比较两个场，点击 Grid B 或把第二个文件拖到这个按钮上。一起选择 vaspwave.h5 和 vaspout.h5 时，两者作为一份输入。关闭格点标签会终止计算并释放绘图资源。
+
+初始等值由当前通道的数据分布估算，定量比较时请手动统一阈值和单位。用 a、b、c 沿晶轴观察，Fit 恢复取景。Controls 收起或展开侧栏。格点中的键根据视图内原子距离估算，超过 20,000 个显示原子时跳过成键。
+
+调整控件会实时预览。Apply 在当前标签记住参数，Revert 回到上次应用的参数。两者都不会写入原文件。关闭前可导出 PNG、单通道格点或平面平均 CSV。XYZ 只导出原子坐标（Å），不保留晶胞和场值。
 
 ## 常用操作
 

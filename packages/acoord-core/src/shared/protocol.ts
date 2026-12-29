@@ -727,7 +727,7 @@ export interface WireVolumeOptions {
 export type VolumeRequest =
   | { command: 'openGrid'; second: boolean; name: string; data: ArrayBuffer; sibling?:ArrayBuffer }
   | { command: 'drawGrid'; options: WireVolumeOptions }
-  | { command: 'exportGrid'; options: WireVolumeOptions; format: 'cube' | 'xsf' | 'dx' };
+  | { command: 'exportGrid'; options: WireVolumeOptions; format: 'cube' | 'xsf' | 'dx' | 'xyz' };
 export interface WireVolumeMesh {
   positions: Float32Array;
   normals: Float32Array;
@@ -737,9 +737,9 @@ export interface WireVolumeMesh {
 }
 export type VolumeResponse =
   | { command: 'gridError'; message: string }
-  | { command: 'gridReady'; name: string; second: boolean; shape: WireTriple; channels: {label:string; peak:number; density:boolean}[] }
+  | { command: 'gridReady'; name: string; second: boolean; shape: WireTriple; channels: {label:string; peak:number; density:boolean; suggested?:number; signed?:boolean}[] }
   | { command: 'gridFile'; name:string; text:string }
-  | { command: 'gridView'; meshes:WireVolumeMesh[]; atoms:{position:WireTriple; color:number[]; radius:number}[];
+  | { command: 'gridView'; bonds?: [number,number][]; meshes:WireVolumeMesh[]; atoms:{position:WireTriple; color:number[]; radius:number}[];
       lines: number[]; slice?: {pixels:Uint8ClampedArray; size:number; range:number; aspect:number}; volume?:{shape:WireTriple; axes:[WireTriple,WireTriple,WireTriple]; origin:WireTriple; pixels:Uint8Array; threshold:number; periodic:boolean[]}; average?:number[][]; mappingRange?:number };
 
-export type VolumePanelRequest = VolumeRequest | { command:'saveGrid'; name:string; content:string } | {command:'closeGrid'} | {command:'pickGrid';second:boolean};
+export type VolumePanelRequest = VolumeRequest | {command:'gridMounted'} | { command:'saveGrid'; name:string; content:string } | {command:'closeGrid'} | {command:'pickGrid';second:boolean};

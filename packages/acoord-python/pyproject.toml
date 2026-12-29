@@ -9,7 +9,7 @@ license = {file = "LICENSE"}
 description = "Orthographic crystal and charge-density rendering with ModernGL"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["ase>=3.23", "numpy>=1.23", "moderngl>=5.9", "Pillow>=9.1"]
+dependencies = ["ase>=3.23", "numpy>=1.23", "moderngl>=5.9", "Pillow>=9.1", "jsonschema>=4.18"]
 
 [project.urls]
 Repository = "https://github.com/wxia529/acoord"
@@ -26,4 +26,4 @@ acoord = "acoord.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-acoord = ["logo.svg", "LICENSE-pymatgen.txt", "*.glsl", "vesta.json", "geometry.json"]
+acoord = ["logo.svg", "LICENSE-pymatgen.txt", "*.glsl", "vesta.json", "geometry.json", "styles.json", "style.schema.json"]

@@ -1,7 +1,6 @@
 """View and per-site display rules, independent of the input file."""
 
 from dataclasses import dataclass, replace
-from .spec import VESTA
 
 import numpy as np
 from PIL import ImageColor
@@ -15,8 +14,9 @@ class View:
     size: tuple = (1920, 1920)
     ss: int = 3
     cell: bool = True
-    opacity: float = VESTA["isosurface"]["opacity"]
+    opacity: float | None = None
     mode: str = "back"
+    axes: bool | None = None
 
     def __post_init__(self):
         if (
@@ -28,10 +28,12 @@ class View:
         if (
             len(self.size) != 2
             or any(type(x) is not int or x < 1 for x in (*self.size, self.ss))
-            or not 0 <= self.opacity <= 1
+            or (self.opacity is not None and not 0 <= self.opacity <= 1)
             or type(self.cell) is not bool
         ):
             raise ValueError("Invalid size, sampling, cell or opacity")
+        if self.axes is not None and type(self.axes) is not bool:
+            raise ValueError("axes must be boolean or None")
         angles = np.asarray(self.rotate, float)
         if angles.shape != (3,) or not np.isfinite(angles).all():
             raise ValueError("rotate needs three finite angles")
@@ -146,9 +148,10 @@ def resolve(scene, style):
         if "radius" in r or "scale" in r:
             absolute[ids] = r.get("radius", 0)
             scales[ids] = r.get("scale", 1)
+    fill = scene.radii if scene.spacefill_radii is None else scene.spacefill_radii
     radii = np.where(
         absolute > 0,
         absolute,
-        scene.radii * scales * np.where(sticks, scene.material.ball_scale, 1.0),
+        scales * np.where(sticks, scene.radii * scene.material.ball_scale, fill),
     )
     return colors, radii, sticks, visible

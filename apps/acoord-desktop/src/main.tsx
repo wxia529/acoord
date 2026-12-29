@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { createRoot } from 'react-dom/client';
-import { isTauri } from '@tauri-apps/api/core';
+import { FieldTab } from './FieldTab.js';
+import { groupInputs, isField, type FieldInput } from 'acoord-core/io/fileSession.js';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Move3D, Rotate3D, Ruler, PenTool, Blend, Orbit, Component, Combine, FlaskConical, Atom, Box, Boxes, FolderTree, PanelLeft, PanelRight, Plus, Copy, Minus, Square, Cylinder, Gem, ChevronLeft, ChevronRight, CirclePlus, Cuboid, Expand, FileBox,
@@ -21,7 +23,7 @@ import type { Preview } from './Builder.js';
 import type { Mode, ViewportHandle } from './Viewport.js';
 import { Builder } from './Builder.js';
 import type { Action } from './Builder.js';
-import { openFile, saveFile, savePng } from './files.js';
+import { browserEntries, readSelection, type ProjectEntry, openFile, saveFile, savePng } from './files.js';
 import { Selection, type SiteClipboard, type SelectionHandle } from './Selection.js';
 import { addTranslations, useLanguage } from './i18n.js';
 import { useWorkspace, modified } from './workspace.js';
@@ -151,7 +153,7 @@ function App(): JSX.Element {
   const [result,publish] = useState<Preview|null>(null);
   const drawing = useRef<DrawingHandle>(null);
   const dragging = useRef(false);
-  const layers = useMemo(() => tabs.filter(item=>item!==tab).map((item,index)=>({
+  const layers = useMemo(() => tabs.filter(item=>item!==tab&&!item.field).map((item,index)=>({
     ...item.doc,id:item.id,color:paletteColors[index%paletteColors.length],opacity:tab.overlays?.[item.id] ?? 0,
   })),[tabs,tab]);
   const chooseTool = (tool:Mode):void => setMode(current=>current===tool?'select':tool);
@@ -162,7 +164,9 @@ function App(): JSX.Element {
   },[tab.id]);
   const [saving,setSaving] = useState(false);
   const setAction = (value:Action):void => {
-    if (value==='Save as') setSaving(true);
+    if(tab.field){if(value==='Save as')fieldButton('export');return;}
+    if(tab.frames && value!=='Save as')return;
+    if (value==='Save as') {setPlaying(false);setSaving(true);}
     else tools.open(value);
   };
   const geometry = tools.geometry;
@@ -177,8 +181,8 @@ function App(): JSX.Element {
   const guide = valid?.guide ?? null;
   const live = !!(valid?.draft || guide || valid?.positions);
   const previewKey = useMemo(() => ({}), [token]);
-  const others = useMemo(() => tabs.filter(item=>item!==tab).map(item=>({...item.doc,id:item.id})), [sources,tab.id]);
-  const documents = useMemo(()=>tabs.map(item=>({key:item.recovery,name:item.doc.name,structure:item.doc.structure,display:item.display,showBonds:item.bonds,showPeriodic:item.periodic,showCell:item.showCell})),[tabs]);
+  const others = useMemo(() => tabs.filter(item=>item!==tab&&!item.field).map(item=>({...item.doc,id:item.id})), [sources,tab.id]);
+  const documents = useMemo(()=>tabs.filter(item=>!item.field).map(item=>({key:item.recovery,name:item.doc.name,structure:item.doc.structure,display:item.display,showBonds:item.bonds,showPeriodic:item.periodic,showCell:item.showCell})),[tabs]);
   const [popup, setPopup] = useState<Popup | null>(null);
   const [dockVersion, setDockVersion] = useState(0);
   const [palette, setPalette] = useState(false);
@@ -196,6 +200,7 @@ function App(): JSX.Element {
   }, [language, tab.id, name]);
 
   const apply = (next: Structure, id?: string): void => {
+    if(tab.frames||tab.field)return;
     workspace.commit({structure:next,name},id??null,false,false);
   };
   const applyBuilder = (next:Structure,id?:string,create=false,stay=false):void => {
@@ -215,36 +220,103 @@ function App(): JSX.Element {
     apply(next,ids.at(-1));
     selectMany(ids);
   };
-  const load = async (source?: File | {name:string; text:string}): Promise<void> => {
-    if (openingRef.current) return;
-    openingRef.current = true;
+  const incoming=useRef<ProjectEntry[]>([]);
+  const load = async (source?: ProjectEntry[]):Promise<void>=>{
+    if(openingRef.current){
+      if(source)incoming.current.push(...source);
+      return;
+    }
+    openingRef.current=true;
     setOpening(true);
+    const controller=new AbortController();
+    const errors:string[]=[];
     try {
-      const input = source instanceof File ? { name:source.name, text:await source.text() } : source ?? await openFile();
-      if (!input) return;
-      const controller = new AbortController();
-      if (input.text.length >= WORKER_THRESHOLD) setJob(controller);
-      const next = await parseFile(input, controller.signal);
-      workspace.open({ structure:next, name:input.name });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) report(error);
-    } finally {
-      openingRef.current = false;
+      const files=source??await openFile();
+      const groups=groupInputs(files,file=>file.name);
+      for(const [entry,companion] of groups){
+        try{
+          if(controller.signal.aborted)break;
+          const data=await readSelection(entry);
+          controller.signal.throwIfAborted();
+          const name=entry.name;
+          if(isField(name,new Uint8Array(data))){
+            const field:FieldInput={name,data};
+            if(companion){
+              field.sibling=await readSelection(companion);
+              if(field.sibling.byteLength>256*1024*1024)throw new Error('HDF5 companion exceeds 256 MiB');
+            }
+            workspace.open({name,structure:new Structure()},{field:[field]});
+          }else{
+            if(data.byteLength>=WORKER_THRESHOLD)setJob(controller);
+            const {structure,frames}=await parseFile({name,text:new TextDecoder('utf8',{fatal:true}).decode(data)},controller.signal);
+            workspace.open({name,structure},{frames});
+          }
+        }catch(error){
+          if(!controller.signal.aborted)errors.push(entry.name+' · '+String(error));
+        }
+      }
+    }catch(error){errors.push(String(error));}
+    finally{
+      if(errors.length)report(errors.join(' · '));
+      openingRef.current=false;
       setOpening(false);
       setJob(null);
+      if(incoming.current.length)void load(incoming.current.splice(0));
     }
   };
+  useEffect(()=>{
+    if(!isTauri())return;
+    const drain=():void=>{
+      void invoke<ProjectEntry[]>('startup_files').then(files=>{if(files.length)void load(files);}).catch(report);
+    };
+    if(!navigator.platform.startsWith('Mac')){drain();return;}
+    const listener=getCurrentWindow().listen('open-files',drain);
+    void listener.then(drain).catch(report);
+    return ()=>{void listener.then(stop=>stop()).catch(report);};
+  },[]);
+  const fieldButton=(id:string):void=>document.getElementById('field-'+tab.id)?.shadowRoot?.querySelector<HTMLButtonElement>('#'+id)?.click();
+  const [playing,setPlaying]=useState(false);
+  useEffect(()=>setPlaying(false),[tab.id]);
+  // Coalesce scrub events while the worker prepares the previous frame.
+  const requests=useRef(new Map<string,number>());
+  const frame=async (i:number):Promise<void>=>{
+    const {frames,id}=tab;
+    if(!frames)return;
+    const queue=requests.current;
+    const pending=queue.has(id);
+    queue.set(id,i);
+    if(pending)return;
+    try{
+      for(;;){
+        const target=queue.get(id);
+        if(target===undefined)return;
+        const structure=await frames.read(target);
+        if(queue.get(id)!==target)continue;
+        patch({doc:{name,structure},saved:structure,frame:target,selection:[]});
+        return;
+      }
+    }catch(error){
+      if(!(error instanceof DOMException&&error.name==='AbortError')){setPlaying(false);report(error);}
+    }finally{queue.delete(id);}
+  };
+  useEffect(()=>{
+    if(!playing||!tab.frames)return;
+    const timer=window.setTimeout(()=>frame(((tab.frame??0)+1)%(tab.frames?.length??1)),160);
+    return ()=>window.clearTimeout(timer);
+  },[playing,tab.id,tab.frame]);
   const project = useProject(load, report, t);
   const folder = (): void => { change({ explorer:true }); project.openFolder(); };
   const save = async (filename: string): Promise<boolean> => {
     const savedName = await saveFile(filename, serializeStructure(filename, structure));
     if (!savedName) return false;
+    if(tab.frames)return true;
     patch({doc:{structure,name:savedName}, saved:structure});
     setNotice('');
     return true;
   };
   const png = async (): Promise<void> => {
     try {
+      if(tab.field){fieldButton("png");return;}
       if (viewport.current) await savePng(name.replace(/\.[^.]+$/, '') + '.png', await viewport.current.exportPng());
     } catch (error) { report(error); }
   };
@@ -353,13 +425,25 @@ function App(): JSX.Element {
       {name:'Close tools',disabled:!tools.current.length,run:tools.closeAll},
     ],
   };
+  if(tab.field){
+    for(const key of Object.keys(commands))if(key!=='File')delete commands[key];
+    commands.View=[{name:'Fit',key:'F',run:()=>fieldButton('fit')},{name:'Export PNG',key:'Ctrl+E',run:()=>fieldButton('png')}];
+  }
+  if(tab.frames){
+    delete commands.Edit;
+    delete commands.Build;
+    delete commands.Window;
+    commands.Analyze=[{name:language==='zh'?'提取当前帧':'Extract frame',run:()=>workspace.commit({name:name+'.xyz',structure},null,true,true)}];
+  }
   const all = Object.values(commands).flat();
   const viewMenu = (e: React.MouseEvent): void => {
+    if(tab.frames)return;
     e.preventDefault();
     setPopup({x:e.clientX,y:e.clientY,selection:true,items:[]});
   };
   useEffect(() => {
     const shortcut = (event: KeyboardEvent): void => {
+      if(tab.field && event.composedPath()[0] instanceof HTMLInputElement)return;
       if (dragging.current) { event.preventDefault(); return; }
       if (document.querySelector('dialog:modal') || saving || palette || opening || event.isComposing) return;
       if (event.key==='Escape' && tools.front && !popup) { tools.remove(tools.front.key); return; }
@@ -401,7 +485,7 @@ function App(): JSX.Element {
   }, []);
   return <><main inert={opening} aria-busy={opening} className={(light ? 'light ' : '') + (live ? 'previewing' : '')} onDragOver={e => e.preventDefault()} onDrop={event => {
     event.preventDefault();
-    if (!saving && event.dataTransfer.files[0]) void load(event.dataTransfer.files[0]);
+    if (!saving && event.dataTransfer.files[0]) void load(browserEntries(Array.from(event.dataTransfer.files)));
   }}>
     <header data-tauri-drag-region={customTitle ? 'deep' : undefined}>
       <strong className="brand"><img src={light ? '/acoord.svg' : '/acoord-white.svg'} alt="" draggable={false} />ACoord</strong>
@@ -429,9 +513,9 @@ function App(): JSX.Element {
       </div>}
     </header>
     <div className="workspace-bar">
-      <button title={t('Open structure (Ctrl+O)')} onClick={() => void load()}><FolderOpen />{t('Open')}</button>
+      <button title={language==='zh'?'打开文件 (Ctrl+O)':'Open file (Ctrl+O)'} onClick={() => void load()}><FolderOpen />{t('Open')}</button>
       <button title={t('Open folder')} aria-label={t('Open folder')} onClick={folder}><FolderTree /></button>
-      <button disabled={empty} title={t('Save as (Ctrl+S)')} onClick={() => setAction('Save as')}><Save />{t('Save as')}</button>
+      <button disabled={empty} title={tab.field?(language==='zh'?'按所选格式导出':'Export in selected format'):t('Save as (Ctrl+S)')} onClick={() => setAction('Save as')}><Save />{tab.field?(language==='zh'?'导出格点':'Export field'):t('Save as')}</button>
       <b className="divider" />
       <button title={t('Undo (Ctrl+Z)')} disabled={!past.length} onClick={undo}><Undo2 /></button>
       <button title={t('Redo (Ctrl+Shift+Z)')} disabled={!future.length} onClick={redo}><Redo2 /></button>
@@ -441,7 +525,7 @@ function App(): JSX.Element {
           onContextMenu={e=>{
             e.preventDefault();
             setPopup({x:e.clientX,y:e.clientY,items:[
-              {name:'Save as',run:()=>{activate(item.id);setAction('Save as');}},
+              {name:'Save as',disabled:!!item.field||!!tab.field,run:()=>{activate(item.id);setAction('Save as');}},
               {name:'Close tab',run:()=>void close(item)},
             ]});
           }}>
@@ -455,14 +539,15 @@ function App(): JSX.Element {
       </div>
       <button title={t('New tab')} aria-label={t('New tab')} onClick={()=>{setMode('select');activate('');}}><Plus /></button>
       <b className="divider" />
-      <button title={t('Show explorer')} aria-pressed={explorer} onClick={()=>change({explorer:!explorer})}><PanelLeft /></button>
-      <button title={t('Show inspector')} aria-pressed={inspector} onClick={()=>change({inspector:!inspector})}><PanelRight /></button>
+      {!tab.field && <><button title={t('Show explorer')} aria-pressed={explorer} onClick={()=>change({explorer:!explorer})}><PanelLeft /></button>
+      <button title={t('Show inspector')} aria-pressed={inspector} onClick={()=>change({inspector:!inspector})}><PanelRight /></button></>}
       <button disabled={empty} className="primary" onClick={() => void png()}><ImageDown />{t('Export PNG')}</button>
     </div>
 
     {recoveryError && <div className="recovery-error" role="alert">{recoveryError}</div>}
     <div className="workarea" ref={tools.area} style={tools.padding}>
-    {empty && mode !== 'draw' ? <div className="home-layout">
+    {tabs.map(item=>item.field&&<FieldTab key={item.id} id={item.id} inputs={item.field} active={tab===item} close={()=>void close(item)}/>)}
+    {tab.field?null:empty && mode !== 'draw' ? <div className="home-layout">
       {project.hasFolder && explorer && <aside className="home-folder">{project.tree}</aside>}
       <div className="welcome">
       <div className="start">
@@ -473,9 +558,9 @@ function App(): JSX.Element {
           <button onClick={() => resolveSnapshot(entry, true)}>{t('Recover')}</button>
           <button onClick={() => resolveSnapshot(entry, false)}>{t('Discard')}</button>
         </div>)}
-        <p>{t('Drop a structure here or open a file to get started.')}</p>
-        <button className="primary" onClick={() => void load()}><FolderOpen />{t('Open structure')} <kbd>Ctrl O</kbd></button>
-        <small>{t('ACoord · CIF · XYZ · POSCAR / CONTCAR · STRU · PDB · more')}</small>
+        <p>{language==='zh'?'拖入结构、格点或轨迹文件':'Drop structures, fields or trajectories here'}</p>
+        <button className="primary" onClick={() => void load()}><FolderOpen />{language==='zh'?'打开文件':'Open file'} <kbd>Ctrl O</kbd></button>
+        <small>{'CIF · POSCAR · CHGCAR · Cube · XSF · XDATCAR'}</small>
         <h3>{t('Create a structure')}</h3>
         <div className="starters">
           <button onClick={()=>setMode('draw')}><PenTool />{t('Draw')}</button>
@@ -492,16 +577,22 @@ function App(): JSX.Element {
       <div className="stage" onContextMenu={live ? event=>event.preventDefault() : viewMenu}>
         <MultiView onStyle={vesta=>patch({display:{...(tab.display??defaultDisplay),vesta:vesta??undefined}})}
           positions={valid?.positions} documents={documents} layout={viewLayout} sync={sync} display={tab.display??defaultDisplay}
-          selection={tab.selection} mode={action?'select':mode} guide={guide} live={live}
+          selection={tab.selection} mode={action||tab.frames?'select':mode} guide={guide} live={live}
           references={live ? [] : layers.filter(layer=>layer.opacity>0)}
-          commit={next=>commitDirect(next,tab.selection)} report={report}
+          commit={next=>{if(!tab.frames)commitDirect(next,tab.selection);}} report={report}
           dragging={value=>{dragging.current=value;}} drawing={(id,point)=>drawing.current?.pick(id,point)}
-          onSelectMany={live ? ()=>{} : selectMany} onContext={(x,y) => !live && setPopup({x,y,selection:true,items:[]})}
+          onSelectMany={live ? ()=>{} : selectMany} onContext={(x,y) => !tab.frames && !live && setPopup({x,y,selection:true,items:[]})}
           viewKey={live && preview && guide?.kind!=='slab' ? previewKey : tab.recovery}
           structure={guide?.kind==='slab' ? structure : preview ?? structure} selectedId={selected}
           onSelect={live ? ()=>{} : select} documentId={version}
           background={light ? '#e8edf4' : '#0c111b'} showBonds={bonds} showPeriodic={periodic} showCell={showCell || guide?.kind==='slab'} ref={viewport} />
-        {!action && <>
+        {tab.frames&& <div className="direct-tools" role="toolbar" aria-label="Trajectory">
+          <button onClick={()=>setPlaying(!playing)}>{playing?'Ⅱ':'▶'}</button>
+          <input type="range" min="0" max={tab.frames.length-1} value={tab.frame??0} onChange={e=>{setPlaying(false);void frame(+e.target.value);}}/>
+          {(tab.frame??0)+1} / {tab.frames.length}
+          <button onClick={()=>workspace.commit({name:name+'.xyz',structure},null,true,true)}>{language==='zh'?'提取当前帧':'Extract frame'}</button>
+        </div>}
+        {!tab.frames&&!action && <>
           <div className="direct-tools" role="toolbar" aria-label={t('Viewport tools')}>
             {directTools.map(([tool,label,Icon])=><button key={tool} aria-pressed={mode===tool}
               aria-label={t(label)} title={t(label)} onClick={()=>chooseTool(tool)}><Icon /></button>)}
@@ -525,23 +616,23 @@ function App(): JSX.Element {
       {inspector && !hideRight && grip('right',t('Resize inspector'))}
       <aside hidden={!inspector || hideRight} className="right">
         <div className="pane-title"><Cuboid />{t('Inspector')}</div>
-        <Selection ref={groupTools} structure={structure} selection={tab.selection} selectMany={selectMany}
-          apply={apply} report={report} open={tools.open} clipboard={clipboard} setClipboard={setClipboard} t={t} />
+        {!tab.frames && <Selection ref={groupTools} structure={structure} selection={tab.selection} selectMany={selectMany}
+          apply={apply} report={report} open={tools.open} clipboard={clipboard} setClipboard={setClipboard} t={t} />}
         {atom && tab.selection.length === 1 && <section>
           <h3>{t('Selected atom')} <button aria-label={t('Deselect')} onClick={() => select(null)}><X /></button></h3>
           <div className="row"><strong><i style={{ background: atom.color }} />{atom.element}</strong>
-            <button onClick={() => setAction('Edit atom')}><Pencil />{t('Edit')}</button>
-            <button title={t('Delete atom')} disabled={structure.atoms.length < 2} onClick={() => apply(deleteAtom(structure, atom.id))}><Trash2 /></button></div>
+            <button hidden={!!tab.frames} onClick={() => setAction('Edit atom')}><Pencil />{t('Edit')}</button>
+            <button hidden={!!tab.frames} title={t('Delete atom')} disabled={structure.atoms.length < 2} onClick={() => apply(deleteAtom(structure, atom.id))}><Trash2 /></button></div>
           <div className="values">{atom.getPosition().map((v, i) => <span key={i}>{'XYZ'[i]}<b>{v.toFixed(4)}</b></span>)}</div>
         </section>}
-        <section className="build">
+        <section hidden={!!tab.frames} className="build">
           <h3>{t('Build')}</h3>
           {actions.map(([label, Icon]) => <button key={label} onClick={() => setAction(label)} disabled={!canBuild(label)}>
             <Icon />{t(label)}<ChevronRight />
           </button>)}
         </section>
         {cell && <section>
-          <h3>{t('Unit cell')} <button title={t('Edit lattice')} onClick={() => setAction('Lattice parameters')}><Pencil /></button></h3>
+          <h3>{t('Unit cell')} <button hidden={!!tab.frames} title={t('Edit lattice')} onClick={() => setAction('Lattice parameters')}><Pencil /></button></h3>
           <div className="values">{cell.getParameters().map((v, i) =>
             <span key={i}>{'abcαβγ'[i]}<b>{v.toFixed(i < 3 ? 3 : 2)}{i < 3 ? '' : '°'}</b></span>)}</div>
           <div className="row volume">{t('Volume')} <b>{cell.getVolume().toFixed(2)} Å³</b></div>
@@ -556,7 +647,7 @@ function App(): JSX.Element {
       </aside>
     </div>
     <BottomPanel key={tab.id + dockVersion} structure={structure} selected={selected} select={select} apply={apply} report={report}
-      panel={panel} setPanel={value=>change({panel:value})} t={t} />
+      panel={tab.frames?null:panel} setPanel={value=>change({panel:value})} t={t} />
     <footer className="status"><span><Expand />{t(cell ? 'Periodic' : 'Molecule')}</span>{structure.atoms.length} {t('atoms')} <b className="divider" />{structure.bonds.length} {t('bonds')}
       {tab.selection.length > 0 && <span>{tab.selection.length} {t('selected')}</span>}
       <small>{t('Left selects · Shift/Ctrl adds')} · {t('Alt+left pans · Shift+right rotates · Shift+Alt+right moves atoms')}</small><span>Å</span>
@@ -589,7 +680,7 @@ function App(): JSX.Element {
     })}
     </div>
     {notice && <div className="notice" role="alert">{t(notice)}<button aria-label={t('Dismiss')} onClick={() => setNotice('')}><X /></button></div>}
-    {popup && <CommandList popup={popup.selection ? {...popup,items:[...commands.Edit.slice(2),commands.Build[1],commands.View[2],...commands.View.filter(item=>item.name==='Display style'),...commands.Analyze]} : popup}
+    {popup && <CommandList popup={popup.selection && commands.Edit && commands.Build ? {...popup,items:[...commands.Edit.slice(2),commands.Build[1],commands.View[2],...commands.View.filter(item=>item.name==='Display style'),...commands.Analyze]} : popup}
       t={t} dismiss={()=>setPopup(null)} />}
     {palette && <Palette commands={all.filter(c=>c.name!=='Command palette')} t={t} dismiss={()=>setPalette(false)} />}
     {saving && <Builder action="Save as" selection={tab.selection} others={others} name={name} selected={selected}

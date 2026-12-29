@@ -2,7 +2,7 @@
 
 # ACoord Desktop 0.2.0
 
-The editor starts empty. Create a crystal, add an atom or build a nanotube from the welcome screen. Closing the last tab returns to this screen. Use **Open** or drop a single structure on the window. **Save as** chooses the serializer before the native destination dialog. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
+The editor starts empty. Create a crystal, add an atom or build a nanotube from the welcome screen. Closing the last tab returns to this screen. Use **Open** or drop structures, fields and trajectories together. Each input opens in a tab. **Save as** chooses the serializer before the native destination dialog. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
 
 ## Install from GitHub Releases
 
@@ -12,11 +12,15 @@ Choose a [Desktop release](https://github.com/wxia529/acoord/releases) tagged `d
 - On macOS, extract the universal ZIP for Intel or Apple Silicon. The app is ad hoc signed and has no Apple notarization.
 - Linux x86_64 offers DEB, RPM and AppImage. For AppImage, make the downloaded file executable before launching it.
 
+## Viewing fields
+
+Open CHGCAR, Cube, DX or MRC directly. Drop a second grid on **Grid B** for arithmetic or mapping. **Apply** remembers the current controls in memory. **Revert** restores them. Save a scalar field as Cube, XSF or DX, or choose XYZ for coordinates only. Closing the tab stops the worker.
+
 ## Workspace
 
 Open files in separate tabs. Each tab keeps its own history, camera, selected atom, display options and recovery copy. Ctrl+N returns to the start screen without closing tabs. Ctrl+W closes the active document. Ctrl+Tab and Ctrl+Shift+Tab cycle through documents. Closing the native window checks all unsaved tabs.
 
-Use Ctrl+Shift+O to choose a project folder. The desktop stores the last eight recent file entries locally. The browser preview keeps recent files only for the session. Clear the list from the start screen.
+Use Ctrl+Shift+O to browse a folder. The desktop stores the last eight recent file entries locally. The browser preview keeps recent files only for the session. Clear the list from the start screen.
 
 - Press Ctrl+Shift+P to search commands in English or, with the Chinese interface, Chinese. Use the language button in the title bar to switch.
 - Alt+left-drag to pan, Shift+right-drag to rotate and scroll to zoom. Right-click an atom in the list or viewport for editing actions.
@@ -79,7 +83,7 @@ Use Ctrl/Cmd+O to open, Ctrl/Cmd+S to save as, Ctrl/Cmd+Z to undo and Ctrl/Cmd+S
 
 ## Scope
 
-The desktop and extension share 33 parsers through [ACoord Core](../../packages/acoord-core/README.md). The desktop accepts single frames. Open trajectories in VS Code. Read-only output files default to Save as .acoord. See [parser verification and limits](PARSER_ALIGNMENT.md). The desktop targets geometry editing. Keep source files for auxiliary simulation settings, occupancies and symmetry metadata. CIF output uses explicit P1 sites. Exporting formats can lose constraints or metadata. Bonds are distance-based estimates. Generated structures have no energy minimization or termination passivation.
+The desktop and extension share 33 parsers through [ACoord Core](../../packages/acoord-core/README.md). Use the playback slider for trajectories. **Save as** exports the displayed frame. **Extract frame** creates a separate editable tab. Read-only output files default to Save as .acoord. See [parser verification and limits](PARSER_ALIGNMENT.md). The desktop targets geometry editing. Keep source files for auxiliary simulation settings, occupancies and symmetry metadata. CIF output uses explicit P1 sites. Exporting formats can lose constraints or metadata. Bonds are distance-based estimates. Generated structures have no energy minimization or termination passivation.
 
 ## Interactive modeling
 

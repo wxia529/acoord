@@ -39,6 +39,36 @@ class Grid:
     def cell(self):
         return self.steps * (np.array(self.values.shape) - ~self.periodic)[:, None]
 
+    def window(self, start, stop):
+        """Extract an open grid between inclusive sample indices, with matching atom images."""
+        bounds = np.asarray([start, stop])
+        if bounds.shape != (2, 3) or bounds.dtype.kind not in "iu":
+            raise ValueError("Expected two integer grid triplets")
+        lo, hi = bounds.astype(np.int64)
+        shape = np.array(self.values.shape)
+        if np.any(hi <= lo) or np.any(~self.periodic & ((lo < 0) | (hi >= shape))):
+            raise ValueError("Invalid window or extension beyond an open axis")
+        indices = [np.arange(a, b+1) % n for a, b, n in zip(lo, hi, shape)]
+        origin = self.origin + lo @ self.steps
+        atoms = None
+        if self.atoms is not None:
+            ids, offsets = [], []
+            coords = (self.atoms.positions-self.origin) @ np.linalg.inv(self.steps)
+            for i, xyz in enumerate(coords):
+                lower = np.ceil((lo-xyz)/shape - 1e-9).astype(int)
+                upper = np.floor((hi-xyz)/shape + 1e-9).astype(int)
+                ranges = [range(a, b+1) if periodic else ([0] if a <= 0 <= b else [])
+                          for a, b, periodic in zip(lower, upper, self.periodic)]
+                for offset in product(*ranges):
+                    ids.append(i)
+                    offsets.append(offset)
+            atoms = self.atoms[ids]
+            atoms.positions += np.asarray(offsets).reshape(-1, 3) @ self.cell
+            atoms.set_cell(self.steps * (hi-lo)[:, None])
+            atoms.pbc = False
+        return Grid(self.values[np.ix_(*indices)], self.steps.copy(), origin,
+                    unit=self.unit, atoms=atoms)
+
     def sample(self, points):
         """Trilinear interpolation at Cartesian coordinates, NaN outside open axes."""
         q = (np.asarray(points) - self.origin) @ np.linalg.inv(self.steps)

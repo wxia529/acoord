@@ -26,7 +26,7 @@ def main():
         type=str.lower,
         help=f"Appearance for this render (default {DEFAULT_PRESET}, or saved appearance for JSON)",
     )
-    p.add_argument("--config", type=Path, help="Shared VESTA .acoord-style.json")
+    p.add_argument("--config", type=Path, help="ACoord appearance or legacy VESTA .acoord-style.json")
     p.add_argument("-o", "--output", type=Path, help="PNG output")
     p.add_argument("--save-scene", type=Path, help="Write a standalone JSON scene")
     p.add_argument(
@@ -35,7 +35,11 @@ def main():
         help="Print display index, site, fractional coordinates and image translation",
     )
     p.add_argument(
-        "--add-image", nargs=4, type=int, action="append", default=[],
+        "--add-image",
+        nargs=4,
+        type=int,
+        action="append",
+        default=[],
         metavar=("SITE", "A", "B", "C"),
         help="Add one periodic image before applying --set (repeatable)",
     )
@@ -48,12 +52,15 @@ def main():
         metavar="JSON",
         help='Repeatable local rule, e.g. {"site":0,"color":"#3377cc"}',
     )
-    p.add_argument("--backend", choices=BACKENDS, default="auto", help="Structure and isosurface OpenGL backend (default: auto)")
+    p.add_argument(
+        "--backend",
+        choices=BACKENDS,
+        default="auto",
+        help="Structure and isosurface OpenGL backend (default: auto)",
+    )
     source = p.add_argument_group("structure input", argument_default=argparse.SUPPRESS)
     source.add_argument("--boundary", choices=["complete", "closed", "cell"])
-    source.add_argument(
-        "--iso", type=float, help="Magnitude of signed density contours"
-    )
+    source.add_argument("--iso", type=float, help="Magnitude of signed density contours")
     source.add_argument(
         "--unit",
         choices=["bohr", "angstrom"],
@@ -95,6 +102,11 @@ def main():
     )
     display.add_argument("--size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"))
     display.add_argument("--ss", type=int, help="Supersampling per axis")
+    display.add_argument(
+        "--axes",
+        action=argparse.BooleanOptionalAction,
+        help="Show or hide lattice axes independently of the cell",
+    )
     display.add_argument("--cell", action=argparse.BooleanOptionalAction)
     display.add_argument("--mode", choices=["front", "back"])
     display.add_argument("--opacity", type=float)
@@ -120,9 +132,7 @@ def main():
             )
             if a.subtract or a.add:
                 field = field.combine(
-                    channel(
-                        read_grids(a.subtract or a.add), getattr(a, "channel", None)
-                    ),
+                    channel(read_grids(a.subtract or a.add), getattr(a, "channel", None)),
                     factor=1.0 if a.add else -1.0,
                 )
             if a.resample:
@@ -137,20 +147,12 @@ def main():
                     p.error("Specify a separate PNG for volume rendering")
                 field.render_volume(
                     a.output,
-                    **{
-                        k: vars(a)[k]
-                        for k in ("size", "opacity", "limit", "view")
-                        if k in vars(a)
-                    },
+                    **{k: vars(a)[k] for k in ("size", "opacity", "limit", "view") if k in vars(a)},
                 )
             if a.average:
                 import numpy as np
 
-                if (
-                    not a.csv
-                    or a.csv.suffix.lower() != ".csv"
-                    or a.csv.resolve() == a.input.resolve()
-                ):
+                if not a.csv or a.csv.suffix.lower() != ".csv" or a.csv.resolve() == a.input.resolve():
                     p.error("Specify a separate --csv file")
                 curves = field.averages("abc".index(a.average), a.window)
                 np.savetxt(
@@ -182,9 +184,7 @@ def main():
     if not (a.output or a.save_scene or a.list_atoms):
         p.error("Specify -o, --save-scene or --list-atoms")
     for path, suffix in [(a.output, ".png"), (a.save_scene, ".json")]:
-        if path and (
-            path.suffix.lower() != suffix or path.resolve() == a.input.resolve()
-        ):
+        if path and (path.suffix.lower() != suffix or path.resolve() == a.input.resolve()):
             p.error(f"Choose a separate {suffix} output")
 
     def supplied(keys):
@@ -215,13 +215,9 @@ def main():
         if inputs and a.input.suffix.lower() == ".json":
             p.error("Use the original structure to change input parameters")
         if a.config:
-            if (
-                inputs
-                or a.preset
-                or (a.save_scene and a.config.resolve() == a.save_scene.resolve())
-            ):
-                p.error("Use a separate config without input or preset overrides")
-            scene = load_figure(a.input, a.config)
+            if a.preset or (a.save_scene and a.config.resolve() == a.save_scene.resolve()):
+                p.error("Use a separate config without preset overrides")
+            scene = load_figure(processed if processed is not None else a.input, a.config, **inputs)
         else:
             scene = load(processed if processed is not None else a.input, preset=a.preset, **inputs)
         scene.configure(**supplied(View.__dataclass_fields__))
@@ -248,7 +244,16 @@ def main():
             render(scene, a.output, backend=a.backend)
         if a.save_scene:
             scene.save(a.save_scene)
-    except (OSError, TypeError, ValueError, RuntimeError, ImportError, KeyError, StopIteration, moderngl.Error) as exc:
+    except (
+        OSError,
+        TypeError,
+        ValueError,
+        RuntimeError,
+        ImportError,
+        KeyError,
+        StopIteration,
+        moderngl.Error,
+    ) as exc:
         p.error(str(exc))
     print(
         f"cell/bounded/display {scene.counts} | bonds {len(scene.bonds)} | surfaces {len(scene.surfaces)} | preset {scene.preset}"

@@ -18,6 +18,23 @@ class GridTests(unittest.TestCase):
             (1, 2, 3),
         )
 
+    def test_periodic_window(self):
+        from ase import Atoms
+
+        grid = self.grid
+        grid.periodic[:2] = True
+        grid.atoms = Atoms("Cu", positions=[grid.origin + [1.9995, 1, 1] @ grid.steps])
+        window = grid.window((-1, 0, 0), (2, 2, 3))
+        self.assertEqual(len(window.atoms), 2)
+        self.assertFalse(window.periodic.any())
+        np.testing.assert_array_equal(window.values[:2], window.values[2:])
+        points = window.atoms.positions
+        np.testing.assert_allclose(window.sample(points), grid.sample(points))
+        self.assertEqual(len(grid.atoms), 1)
+        for lo in ((0, 0, -1), (0.5, 0, 0), (2, 0, 0)):
+            with self.assertRaises(ValueError):
+                grid.window(lo, (2, 2, 3))
+
     def test_formats(self):
         self.grid.unit = "e/Å³"
         for suffix in ("cube", "xsf", "dx"):

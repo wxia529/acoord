@@ -132,7 +132,7 @@ try {
       metadata: {currentWindow:{label:'main'}},
       invoke: async cmd => {
         window.commands.push(cmd);
-        if (cmd === 'recent_files') return [];
+        if (cmd === 'startup_files' || cmd === 'recent_files') return [];
         if (cmd === 'plugin:window|is_decorated') return false;
         if (cmd === 'plugin:window|is_maximized') return maximized;
         if (cmd === 'plugin:window|toggle_maximize') {
@@ -158,7 +158,7 @@ try {
   }
   const commands = await native.evaluate(() => window.commands);
   assert.deepEqual(commands.filter(cmd => !cmd.includes('|is_')), [
-    'recent_files',
+    'startup_files', 'recent_files',
     'plugin:window|minimize', 'plugin:window|toggle_maximize', 'plugin:window|toggle_maximize', 'plugin:window|close',
   ]);
   if (process.env.TAURI_DRAG_SCRIPT) {

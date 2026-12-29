@@ -37,6 +37,7 @@
   "main": "./out/extension.js",
   "activationEvents": [
     "onCustomEditor:acoord.structureEditor",
+    "onCustomEditor:acoord.fieldEditor",
     "onCommand:acoord.openStructureEditor",
     "onCommand:acoord.createNewMolecule",
     "onCommand:acoord.createNewCrystal",
@@ -45,6 +46,31 @@
   ],
   "contributes": {
     "customEditors": [
+      {
+        "viewType": "acoord.fieldEditor",
+        "displayName": "ACoord Field Viewer",
+        "priority": "default",
+        "selector": [
+          { "filenamePattern": "*.cube" },
+          { "filenamePattern": "*.cub" },
+          { "filenamePattern": "*.dx" },
+          { "filenamePattern": "*.mrc" },
+          { "filenamePattern": "*.ccp4" },
+          { "filenamePattern": "*.gpw" },
+          { "filenamePattern": "*.den_fmt" },
+          { "filenamePattern": "*.pot_fmt" },
+          { "filenamePattern": "CHGCAR*" },
+          { "filenamePattern": "PARCHG*" },
+          { "filenamePattern": "ELFCAR*" },
+          { "filenamePattern": "LOCPOT*" },
+          { "filenamePattern": "AECCAR*" },
+          { "filenamePattern": "DELTA_CHG*" },
+          { "filenamePattern": "CHG" },
+          { "filenamePattern": "CHG_*" },
+          { "filenamePattern": "vaspout.h5" },
+          { "filenamePattern": "vaspwave.h5" }
+        ]
+      },
       {
         "viewType": "acoord.structureEditor",
         "displayName": "ACoord Structure Editor",
@@ -167,7 +193,12 @@
       }
     ],
     "menus": {
+      "explorer/context": [
+        { "command": "acoord.openStructureEditor", "when": "resourceScheme == file && !explorerResourceIsFolder", "group": "navigation@1" },
+        {"command": "acoord.volume", "when": "resourceExtname =~ /\\.(cub|cube|dx|mrc|map|ccp4|xsf|h5|hdf5|gpw|nc|rho|filplot|den_fmt|pot_fmt|qe|pp)$/i || resourceFilename =~ /^(CHG|ELFCAR|LOCPOT|PARCHG|AECCAR|DELTA_CHG)/i", "group": "navigation@2"}
+      ],
       "editor/title": [
+        {"command": "acoord.volume", "when": "resourceExtname =~ /\\.(cub|cube|dx|mrc|map|ccp4|xsf|h5|hdf5|gpw|nc|rho|filplot|den_fmt|pot_fmt|qe|pp)$/i || resourceFilename =~ /^(CHG|ELFCAR|LOCPOT|PARCHG|AECCAR|DELTA_CHG)/i", "group": "navigation@2"},
         {
           "command": "acoord.openStructureEditor",
           "when": "resourceExtname =~ /\\.(cif|xyz|acoord|poscar|vasp|xdatcar|outcar|pdb|gjf|com|inp|in|pwi|out|pwo|log|stru|cell|castep|fdf|dat|orca|cp2k|abi|nw|data|dump|lammpstrj|gro|gen|aims|win|coord|tmol|qchem|mol|sdf|mol2|xsf|cube|cub|qcjson|pmgjson|cjson)$/i || resourceFilename =~ /^coord$|^geometry[.]in[.]next_step$|STRU|OUTCAR|XDATCAR|POSCAR|CONTCAR/i || editorLangId == gaussian",
@@ -210,7 +241,7 @@
       }
     },
     "commands": [
-      { "command": "acoord.volume", "title": "ACoord: Volume Explorer" },
+      { "command": "acoord.volume", "title": "ACoord: Volume Explorer", "icon": "$(graph)" },
       { "command": "acoord.compareStructures", "title": "ACoord: Compare Structures" },
       { "command": "acoord.abacusPreflight", "title": "ACoord: ABACUS Preflight" },
       {
