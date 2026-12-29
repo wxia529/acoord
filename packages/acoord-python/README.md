@@ -1,4 +1,4 @@
-# ACoord 0.2.1
+# ACoord 0.2.2
 
 ACoord Python 用于批量处理周期结构和三维标量场。可以从 ASE 创建场景，读取电荷密度和静电势，计算格点差值、晶面切片与平面平均，导出 CSV 或绘制结构和等值面。命令行和 Python API 共用场景构建器，VESTA 风格可与 Desktop 和 VS Code 共享。
 
@@ -10,7 +10,7 @@ ACoord Python 用于批量处理周期结构和三维标量场。可以从 ASE �
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install acoord==0.2.1
+python -m pip install acoord==0.2.2
 python -m acoord --list-presets
 ```
 
@@ -50,7 +50,7 @@ python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structur
 - 绘制等值面和体渲染需要 VTK。安装包含等值面支持的版本：
 
 ```bash
-python -m pip install "acoord[iso]==0.2.1"
+python -m pip install "acoord[iso]==0.2.2"
 ```
 
 ## 内置风格
@@ -117,9 +117,38 @@ acoord figure.json --rotate 0 45 30 --no-cell -o alternate.png
 | element | 元素符号或符号列表 |
 | site | 对称展开后的晶胞位点编号，包含它的周期像 |
 | index | 单独的显示原子编号，允许精确指定某个边界像 |
+| image | 相对当前晶胞的整数平移 (a, b, c)，可与 site 组合定位一个镜像 |
 | frac | 分数坐标范围，例如 `{"c":[0.5,1.2]}`，包含端点且不折回晶胞 |
 
 编号从 0 开始，site 和 index 均可传列表。同一规则中不同条件取交集，省略全部选择条件代表所有原子。style 可选 ball-stick 或 spacefill，color 支持十六进制或 0 到 1 的 RGB，radius 是显示半径（Å），scale 是对当前画法默认半径的倍率，两者只能选一个。visible 控制原子及其相连键。两端均可见且至少一端为球棍时显示键。规则按顺序应用，后面的同类属性覆盖前面的设置。
+### 独立控制周期镜像
+
+从 0.2.2 起，`scene.images[i]` 是显示原子 i 的晶格平移，原始位点对应 (0, 0, 0)。例如下面的 YVO₄ 示例只隐藏左侧的一个氧镜像，并在右侧手动增加一个镜像。
+
+```python
+from acoord import load, render
+
+scene = load("examples/1527821.cif")
+scene.add_image(site=15, image=(2, 0, 0))
+scene.style(site=15, image=(-1, 0, 0), visible=False)
+scene.style(site=15, image=(2, 0, 0), color="#ef553b", scale=1.2)
+print(scene.select(site=15, image=(0, 0, 0)))
+scene.save("images.json")
+render(scene, "images.png")
+```
+
+命令行的 `--list-atoms` 最后三列显示平移量。可多次指定 `--add-image SITE A B C`，这些操作会先于所有 `--set` 执行。
+
+```bash
+acoord examples/1527821.cif --add-image 15 2 0 0 --list-atoms \
+  --set '{"site":15,"image":[-1,0,0],"visible":false}' \
+  --set '{"site":15,"image":[2,0,0],"color":"#ef553b","scale":1.2}' -o images.png
+```
+
+- 新位置为该位点的零镜像位置加上 `image @ scene.cell`。使用 `repeat` 后按扩展后的晶胞和位点编号解释。开放格点轴不允许非零平移。旧场景若未记录周期性，按三轴周期处理。
+- `add_image` 只追加缺失的显示原子，已有镜像不重复创建。按实际距离连接已显示的邻居，不递归扩展，不修改晶胞、源文件或等值面。隐藏镜像时同时隐藏相连的键。
+- `select` 对不存在的平移返回空数组，`style` 未选中原子时会报错。样式在调用时确定目标，建议先添加镜像再设置样式。重新显示已有镜像请用 `visible=True`。
+
 
 ```python
 from acoord import load, render
@@ -181,7 +210,7 @@ render(scene, "yvo4.png", size=(1440, 1440), ss=3)
 ### 体数据和切片
 
 ```bash
-python -m pip install "acoord[grids,iso]==0.2.1"
+python -m pip install "acoord[grids,iso]==0.2.2"
 acoord CHGCAR --channel spin --convert spin.xsf
 acoord CHGCAR --subtract CHGCAR.ref --resample 80 80 80 --convert diff.cube
 acoord LOCPOT --miller 1 1 0 --offset 1 --levels -1 0 1 -o plane.png

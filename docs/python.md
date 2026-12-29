@@ -4,7 +4,7 @@
 Install the published package in a Python 3.10+ virtual environment.
 
 ```bash
-python -m pip install acoord==0.2.1
+python -m pip install acoord==0.2.2
 python -m acoord --list-presets
 ```
 

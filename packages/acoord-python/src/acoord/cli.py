@@ -32,7 +32,12 @@ def main():
     p.add_argument(
         "--list-atoms",
         action="store_true",
-        help="Print display index, site and fractional coordinates",
+        help="Print display index, site, fractional coordinates and image translation",
+    )
+    p.add_argument(
+        "--add-image", nargs=4, type=int, action="append", default=[],
+        metavar=("SITE", "A", "B", "C"),
+        help="Add one periodic image before applying --set (repeatable)",
     )
     p.add_argument(
         "--set",
@@ -220,6 +225,8 @@ def main():
         else:
             scene = load(processed if processed is not None else a.input, preset=a.preset, **inputs)
         scene.configure(**supplied(View.__dataclass_fields__))
+        for site, *image in a.add_image:
+            scene.add_image(site, image)
         for rule in a.rules:
             if not isinstance(rule, dict):
                 raise TypeError("--set requires a JSON object")
@@ -227,15 +234,16 @@ def main():
         if a.list_atoms:
             import numpy as np
 
-            print("index site element a b c")
-            for i, (site, e, f) in enumerate(
+            print("index site element a b c image_a image_b image_c")
+            for i, (site, e, f, image) in enumerate(
                 zip(
                     scene.site_ids,
                     scene.symbols,
                     scene.positions @ np.linalg.inv(scene.cell),
+                    scene.images,
                 )
             ):
-                print(i, site, e, *f.round(7))
+                print(i, site, e, *f.round(7), *image)
         if a.output:
             render(scene, a.output, backend=a.backend)
         if a.save_scene:

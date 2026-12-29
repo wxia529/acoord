@@ -53,7 +53,18 @@ class View:
         )
 
 
-def select(scene, *, element=None, site=None, index=None, frac=None):
+def image_vector(image):
+    """Validate a signed lattice translation without truncating floats or booleans."""
+    values = np.asarray(image, dtype=object)
+    if values.shape != (3,) or any(
+        isinstance(x, bool) or not isinstance(x, (int, np.integer))
+        or abs(int(x)) > 2**31 - 1 for x in values
+    ):
+        raise ValueError("image must contain three signed 32-bit integers")
+    return values.astype(np.int64)
+
+
+def select(scene, *, element=None, site=None, index=None, frac=None, image=None):
     """Intersect selectors. site uses the expanded cell, index a single displayed image."""
     result = np.ones(len(scene.symbols), bool)
     for key, value, values in (
@@ -67,6 +78,8 @@ def select(scene, *, element=None, site=None, index=None, frac=None):
         if wanted.ndim != 1 or not np.isin(wanted, values).all():
             raise ValueError(f"Unknown {key} in {value}")
         result &= np.isin(values, wanted)
+    if image is not None:
+        result &= np.all(scene.images == image_vector(image), axis=1)
     if frac is not None:
         if not isinstance(frac, dict):
             raise TypeError("frac must map axes to bounds")

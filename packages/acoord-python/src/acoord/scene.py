@@ -52,6 +52,54 @@ class Scene:
         self.view = view
         return self
 
+    @property
+    def images(self):
+        """Integer cell translations in display order, including legacy snapshots."""
+        # The loader always inserts each site's zero image first. Subtracting
+        # that position also works for unwrapped coordinates on open grid axes.
+        _, first, inverse = np.unique(self.site_ids, return_index=True, return_inverse=True)
+        offsets = self.positions - self.positions[first[inverse.reshape(-1)]]
+        return np.rint(offsets @ np.linalg.inv(self.cell)).astype(np.int64)
+
+    def add_image(self, site, image):
+        """Append one periodic copy and its bonds, preserving existing display indices."""
+        if isinstance(site, bool) or not isinstance(site, (int, np.integer)):
+            raise ValueError("site must be an integer")
+        shift = appearance.image_vector(image)
+        periodic = np.asarray(self.metadata.get("periodic", [True] * 3), dtype=bool)
+        if periodic.shape != (3,) or np.any((shift != 0) & ~periodic):
+            raise ValueError("Cannot translate along an open grid axis")
+        ids = self.select(site=site)
+        if np.any(np.all(self.images[ids] == shift, axis=1)):
+            return self
+
+        base = ids[0]
+        position = self.positions[base] + shift @ self.cell
+        symbol = self.symbols[base]
+        rules = bond_rules(set(self.symbols))
+        index = len(self.symbols)
+        new_bonds = []
+        # Use actual displayed distances. Minimum-image wrapping here would
+        # draw bonds across empty cells to distant copies of the same site.
+        for i, distance in enumerate(np.linalg.norm(self.positions - position, axis=1)):
+            other = self.symbols[i]
+            for pair in ((other, symbol), (symbol, other)):
+                if pair in rules:
+                    low, high, _, dashed = rules[pair]
+                    if low < distance <= high:
+                        new_bonds.append((i, index, dashed))
+                        break
+
+        # with_preset() can share the original lists and arrays.
+        self.positions = np.vstack((self.positions, position))
+        self.site_ids = np.append(self.site_ids, int(site))
+        self.symbols = [*self.symbols, symbol]
+        self.radii = np.append(self.radii, self.radii[base])
+        self.colors = np.vstack((self.colors, self.colors[base]))
+        self.bonds = self.bonds + new_bonds
+        self.counts = (*self.counts[:2], index + 1)
+        return self
+
     def select(self, **selector):
         """Return zero-based display indices matching all selectors."""
         return appearance.select(self, **selector)
@@ -220,5 +268,5 @@ def load(
         surfaces,
         np.array([i for i, t in sites]),
         material=theme.material,
-        metadata={"boundary": boundary, "iso": iso, "unit": unit},
+        metadata={"boundary": boundary, "iso": iso, "unit": unit, "periodic": atoms.pbc.tolist()},
     )

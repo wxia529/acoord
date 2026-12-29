@@ -20,7 +20,7 @@ Desktop and VS Code share [structure parsers](packages/acoord-core/README.md) an
 Install the published package in a Python 3.10+ virtual environment.
 
 ```bash
-python -m pip install acoord==0.2.1
+python -m pip install acoord==0.2.2
 python -m acoord --list-presets
 ```
 
@@ -332,6 +332,6 @@ Push a stable tag matching the corresponding package version to run its workflow
 |---|---|
 | `v0.6.1` | VS Code extension packaged as a VSIX on GitHub Releases. Marketplace publication is separate. |
 | `desktop-v0.2.0` | Windows x64 portable ZIP and NSIS installer, Linux x86_64 AppImage, DEB and RPM, and a universal macOS ZIP. CI verifies both Intel and Apple Silicon slices. The build uses an ad hoc signature and has no Apple notarization. |
-| `python-v0.2.1` | Python wheel and source distribution published through TestPyPI and PyPI. |
+| `python-v0.2.2` | Python wheel and source distribution published through TestPyPI and PyPI. |
 
 The [product website](https://wxia529.github.io/acoord/) and [documentation](https://wxia529.github.io/acoord/overview.html) deploy together on updates to main. Preview both with `npm run docs:dev`.

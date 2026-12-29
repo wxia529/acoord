@@ -4,7 +4,7 @@
 
 - Desktop 在「分析 → 格点与等值面」中打开独立对话框。英文菜单为 Analyze → Volume explorer。
 - VS Code 在命令面板运行 `ACoord: Volume Explorer`。计算在扩展宿主的独立工作线程中完成。
-- Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.2.1"` 安装。
+- Python 从 0.2.0 起支持格点工具。运行 `python -m pip install "acoord[grids,iso]==0.2.2"` 安装。
 
 格点窗口独立于结构编辑器。使用 Open grid A 打开主文件。Grid B 用于加减、重采样和静电势映射。关闭面板会释放计算线程及图形资源，原始文档不受影响。请在关闭前导出需要保留的结果。
 
