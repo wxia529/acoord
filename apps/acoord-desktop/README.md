@@ -1,6 +1,6 @@
 <img src="src-tauri/icons/icon.png" width="72" alt="ACoord" />
 
-# ACoord Desktop 0.2.0
+# ACoord Desktop 0.3.0
 
 The editor starts empty. Create a crystal, add an atom or build a nanotube from the welcome screen. Closing the last tab returns to this screen. Use **Open** or drop structures, fields and trajectories together. Each input opens in a tab. **Save as** chooses the serializer before the native destination dialog. **Export PNG** captures the current view at twice the canvas resolution. The browser preview uses upload and download controls.
 

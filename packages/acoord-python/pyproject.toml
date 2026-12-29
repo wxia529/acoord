@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "acoord"
-version = "0.2.2"
+version = "0.3.0"
 license = {file = "LICENSE"}
-description = "Orthographic crystal and charge-density rendering with ModernGL"
+description = "Orthographic and perspective rendering of crystals, molecules and volumetric data with ModernGL"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["ase>=3.23", "numpy>=1.23", "moderngl>=5.9", "Pillow>=9.1", "jsonschema>=4.18"]

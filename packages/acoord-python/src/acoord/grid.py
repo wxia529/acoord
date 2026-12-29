@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass, replace
 from itertools import product
+from pathlib import Path
 
 import numpy as np
 from ase import Atoms
+
+from ._export import DEFAULT_DPI, save_image, validate_dpi, validate_output
 
 
 @dataclass
@@ -122,8 +125,14 @@ class Grid:
         points = self.origin + frac @ self.cell
         return points, self.sample(points)
 
-    def plot_slice(self, path, hkl, offset=0.0, size=256, levels=None):
-        """Plot a physical Miller section with optional isolines."""
+    def plot_slice(self, path, hkl, offset=0.0, size=256, levels=None, *, dpi=None):
+        """Plot a Miller section with optional isolines and native Matplotlib output.
+
+        size controls the number of samples per axis. dpi controls raster resolution
+        at the figure's physical size and defaults to the Matplotlib setting.
+        """
+        if dpi is not None:
+            dpi = validate_dpi(dpi)
         from matplotlib.figure import Figure
 
         points, values = self.miller(hkl, offset, size)
@@ -139,7 +148,9 @@ class Grid:
             ax.contour(x, y, values, levels=levels, colors="black", linewidths=0.6)
         ax.set(aspect="equal", xlabel="Å", ylabel="Å")
         fig.colorbar(image, ax=ax, label=self.unit)
-        fig.savefig(path)
+        if isinstance(path, (str, Path)):
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(path, dpi=dpi)
 
     def averages(self, axis, window=1):
         """Distance along a plane normal in Å, planar mean and centered box mean."""
@@ -165,25 +176,33 @@ class Grid:
         return distance, planar, macro
 
     def render_volume(
-        self, path, size=(800, 800), limit=None, opacity=0.25, view="top"
+        self, path, size=(800, 800), limit=None, opacity=0.25, view="top", *, dpi=DEFAULT_DPI
     ):
-        """Offscreen CPU ray casting with the shared signed VESTA palette."""
-        from .spec import VESTA
-        from vtkmodules.util.numpy_support import numpy_to_vtk
+        """Export CPU ray casting to PNG, TIFF or PDF at a fixed pixel size."""
+        path = validate_output(path)
+        dpi = validate_dpi(dpi)
+        if len(size) != 2 or any(
+            not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1 for n in size
+        ):
+            raise ValueError("Expected two positive pixel dimensions")
+
+        import vtkmodules.vtkRenderingVolumeOpenGL2  # noqa: F401 - register ray-casting helper
+        from PIL import Image
+        from vtkmodules.util.numpy_support import numpy_to_vtk, vtk_to_numpy
         from vtkmodules.vtkCommonDataModel import vtkImageData, vtkPiecewiseFunction
         from vtkmodules.vtkCommonMath import vtkMatrix4x4
         from vtkmodules.vtkRenderingCore import (
+            vtkColorTransferFunction,
             vtkRenderer,
             vtkVolume,
             vtkVolumeProperty,
-            vtkColorTransferFunction,
             vtkWindowToImageFilter,
         )
-        import vtkmodules.vtkRenderingVolumeOpenGL2  # Register VTK ray-casting display helper.
-        from vtkmodules.vtkRenderingVolume import vtkFixedPointVolumeRayCastMapper
         from vtkmodules.vtkRenderingOpenGL2 import vtkEGLRenderWindow
-        from vtkmodules.vtkIOImage import vtkPNGWriter
-        from .renderer import _basis
+        from vtkmodules.vtkRenderingVolume import vtkFixedPointVolumeRayCastMapper
+
+        from ._views import _basis
+        from .spec import VESTA
 
         extent = np.max(np.abs(self.values)) if limit is None else limit
         if not np.isfinite(extent) or extent <= 0 or not 0 <= opacity <= 1:
@@ -232,13 +251,14 @@ class Grid:
             window.Render()
             capture = vtkWindowToImageFilter()
             capture.SetInput(window)
+            capture.SetInputBufferTypeToRGB()
             capture.ReadFrontBufferOff()
             capture.Update()
-            writer = vtkPNGWriter()
-            writer.SetFileName(str(path))
-            writer.SetInputConnection(capture.GetOutputPort())
-            writer.Write()
-            if writer.GetErrorCode():
-                raise OSError("Volume PNG export failed")
+            frame = capture.GetOutput()
+            w, h, _ = frame.GetDimensions()
+            pixels = vtk_to_numpy(frame.GetPointData().GetScalars())
+            # VTK stores the bottom row first. Pillow expects the top row first.
+            output = Image.fromarray(pixels.reshape(h, w, 3)[::-1])
         finally:
             window.Finalize()
+        save_image(output, path, dpi=dpi)

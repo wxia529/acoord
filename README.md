@@ -2,7 +2,18 @@
 
 # ACoord
 
-ACoord is an open-source workspace for atomistic modeling, simulation data analysis and scientific visualization. Prepare a starting structure, inspect the results of a calculation and produce comparable figures or numerical profiles.
+ACoord is an open-source toolkit for atomistic modeling, simulation data analysis and scientific visualization on Desktop, in VS Code and with Python.
+
+<p align="center">
+  <a href="docs/gallery/index.md#carbon-nanotube"><img src="docs/gallery/nanotube.webp" width="36%" alt="Perspective view of an open carbon nanotube with orange rims" /></a>
+  <a href="docs/gallery/index.md#rutile"><img src="docs/gallery/rutile.webp" width="30%" alt="Rutile TiO₂ crystal and unit cell" /></a>
+  <a href="docs/gallery/index.md#benzene"><img src="docs/gallery/benzene.webp" width="30%" alt="Benzene with signed isosurfaces of a model π field" /></a>
+</p>
+
+<p align="center">
+  Carbon nanotube · Rutile TiO₂ · Benzene π model<br>
+  <strong><a href="docs/gallery/index.md">View the full gallery and Python examples →</a></strong>
+</p>
 
 | I want to… | Start here |
 |---|---|

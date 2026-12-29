@@ -9,5 +9,9 @@ void main(){
     n=basis*(sphere?local:vec3(local.xy,0.));
     col=tint;
     viewPosition=p;
+#ifdef ACOORD_CAMERA
+    gl_Position=projectPoint(p,scale);
+#else
     gl_Position=vec4(p*scale,1.);
+#endif
 }

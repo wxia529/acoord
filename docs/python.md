@@ -1,5 +1,6 @@
 # ACoord Python
 
+Try the [carbon nanotube example](/gallery/#carbon-nanotube) to explore perspective projection, or browse the [gallery](/gallery/) for crystals, periodic bonds and signed isosurfaces. These examples use the source checkout.
 
 Install the published package in a Python 3.10+ virtual environment.
 

@@ -1,112 +1,38 @@
-"""Instanced spheres and cylinders, with optional transparent density meshes."""
+"""Render single scenes and composited layers in a batch-local GL session."""
 
-from dataclasses import dataclass, replace
-from itertools import product
+import warnings
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 import moderngl as gl
 import numpy as np
 from PIL import Image, ImageColor
 
-from .appearance import View, resolve
-from .backend import open_context
-from .scene import Scene, load
-from .spec import GEOMETRY as G
-from .styles import Style, apply, preset_values, rgb, surface_layers
-
-VERT = "#version 330\n" + Path(__file__).with_name("vertex.glsl").read_text(encoding="utf8")
-FRAG = "#version 330\n" + Path(__file__).with_name("fragment.glsl").read_text(encoding="utf8")
-FRONT = (
-    FRAG.replace("#version 330", "#version 330\n#define ACOORD_SATIN")
-    + "\n"
-    + Path(__file__).with_name("lighting.glsl").read_text(encoding="utf8")
+from . import _framing
+from ._export import save_image, validate_output
+from ._gl import FRAG, SHADE, Light, _instances, _overlay, _paint, _pick_atoms, _rod
+from ._paths import check_paths, input_paths
+from ._views import (
+    _CORNERS,
+    _axes_reserve,
+    _basis,  # noqa: F401 - compatibility with the rendering examples
+    _orientation,
+    _prepare,
 )
+from .appearance import View, displayed_bonds, resolve
+from .backend import open_context
+from .camera import Camera, RenderResult
+from .scene import Scene
+from .spec import GEOMETRY as G
+from .styles import rgb
+
+__all__ = ["FRAG", "SHADE", "Light", "render", "render_layers"]
 
 
-@dataclass(frozen=True)
-class Light:
-    name: str
-    direction: tuple = (0.0, 0.0, 1.0)
-    ao: float = 0.0
-    fragment: str = FRONT
-
-    def bind(self, ctx, program, positions, radii):
-        if self.fragment == FRAG:
-            if self.name == "Jmol":
-                program["curvature"].value = 0.0
-            return
-        program["keyLight"].value = self.direction
-        program["strength"].value = self.ao
-        data = np.column_stack((positions, radii)).astype("f") if self.ao else ()
-        if not len(data):
-            data = np.zeros((1, 4), dtype="f")
-        if len(data) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
-            raise ValueError("Too many visible atoms for sphere AO on this GPU")
-        ctx.texture((len(data), 1), 4, data, dtype="f4").use(0)
-        program["atoms"].value = 0
-
-
-SURFACE = """#version 330
-in vec3 p,n,rgb;
-out vec3 tint;
-uniform vec3 scale;
-out vec3 normal;
-void main(){gl_Position=vec4(p*scale,1.);normal=n;tint=rgb;}
-"""
-SURFACE_MAIN = """
-in vec3 normal;
-in vec3 tint;
-uniform sampler2D previous;
-uniform bool peel;
-uniform float alpha;
-out vec4 frag;
-void main(){
-    if(peel && gl_FragCoord.z>=texelFetch(previous,ivec2(gl_FragCoord.xy),0).r-0.0000002) discard;
-    frag=vec4(surfaceColor(normal, tint, peel),alpha);
-}"""
-
-
-def _surface_shader(filename):
-    return (
-        "#version 330\n#define ACOORD_CUSTOM\n"
-        + Path(__file__).with_name(filename).read_text(encoding="utf8")
-        + SURFACE_MAIN
-    )
-
-
-SHADE = _surface_shader("isosurface.glsl")
-GLASS_SHADE = _surface_shader("glass.glsl")
-QUAD = """#version 330
-void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}
-"""
-BLEND = """#version 330
-uniform sampler2D layer;
-out vec4 frag;
-void main(){frag=texelFetch(layer,ivec2(gl_FragCoord.xy),0);}
-"""
-
-
-def _basis(cell, view):
-    # Look down the oriented face normal, with the first vector horizontal.
-    axes = {"top": (0, 1), "side": (0, 2), "end": (1, 2)}
-    if view not in axes:
-        raise ValueError("Unknown view")
-    a, b = cell[list(axes[view])]
-    x = a / np.linalg.norm(a)
-    z = np.cross(x, b)
-    z /= np.linalg.norm(z)
-    return np.stack([x, np.cross(z, x), z], axis=1)
-
-
-def _rod(p, q, r, color):
-    axis = q - p
-    unit = axis / np.linalg.norm(axis)
-    x = np.cross(unit, np.eye(3)[np.argmin(abs(unit))])
-    x *= r / np.linalg.norm(x)
-    return np.concatenate([p, x, np.cross(unit, x), axis, color])
-
-
-def _objects(scene, pos, radii, box, sticks, show_cell, colors, visible, cell_edges=None, config=None):
+def _objects(
+    scene, pos, radii, box, sticks, show_cell, colors, visible, cell_edges=None, config=None
+):
     spheres = [
         np.concatenate([p, (np.eye(3) * r).ravel(), c])
         for p, r, c, show in zip(pos, radii, colors, visible)
@@ -119,170 +45,94 @@ def _objects(scene, pos, radii, box, sticks, show_cell, colors, visible, cell_ed
     split_weight = G["splitWeight"] if calibrated else 0.45
     bonds = config["bonds"] if config else {}
     split_weight = bonds.get("split", split_weight)
-    if sticks.any():
-        for index, (i, j, dashed) in enumerate(scene.bonds):
-            local = scene.bond_styles.get(index, {})
-            if not local.get("visible", bonds.get("visible", True)):
-                continue
-            color = local.get("color", bonds.get("color", "auto"))
-            fixed = None if color == "auto" else rgb(color)
-            radius = local.get("radius", scene.material.bond_radius)
-            if not (visible[i] and visible[j] and (sticks[i] or sticks[j])):
-                continue
-            p, q = pos[i], pos[j]
-            vec = q - p
-            if dashed:
-                for n in range(G["dashCount"]):
-                    t = G["dashStart"] + n * G["dashSpacing"]
-                    lines.append(
-                        _rod(
-                            p + t * vec,
-                            p + (t + G["dashLength"]) * vec,
-                            local.get("radius", G["dashRadius"]),
-                            fixed or G["dashColor"],
-                        )
+    for index, (i, j, dashed) in displayed_bonds(scene, sticks, visible, bonds):
+        local = scene.bond_styles.get(index, {})
+        color = local.get("color", bonds.get("color", "auto"))
+        fixed = None if color == "auto" else rgb(color)
+        radius = local.get("radius", scene.material.bond_radius)
+        p, q = pos[i], pos[j]
+        vec = q - p
+        if dashed:
+            for n in range(G["dashCount"]):
+                t = G["dashStart"] + n * G["dashSpacing"]
+                lines.append(
+                    _rod(
+                        p + t * vec,
+                        p + (t + G["dashLength"]) * vec,
+                        local.get("radius", G["dashRadius"]),
+                        fixed or G["dashColor"],
                     )
-                continue
-            fraction = np.clip(
-                0.5 + split_weight * (radii[i] - radii[j]) / np.linalg.norm(vec), 0.01, 0.99
-            )
-            m = p + vec * fraction
-            rods.extend(
-                [
-                    _rod(p, m, radius, fixed or colors[i]),
-                    _rod(m, q, radius, fixed or colors[j]),
-                ]
-            )
+                )
+            continue
+        fraction = np.clip(
+            0.5 + split_weight * (radii[i] - radii[j]) / np.linalg.norm(vec), 0.01, 0.99
+        )
+        m = p + vec * fraction
+        rods.extend(
+            [
+                _rod(p, m, radius, fixed or colors[i]),
+                _rod(m, q, radius, fixed or colors[j]),
+            ]
+        )
     if show_cell and cell_edges is not None:
         lines.extend(cell_edges)
     elif show_cell:
         width, ink = (G["cellRadius"], G["cellColor"]) if calibrated else (0.007, [0.25] * 3)
         if config:
             width, ink = config["cell"]["width"], rgb(config["cell"]["color"])
-        for i, p in enumerate(box):
-            for bit in (1, 2, 4):
-                if not i & bit:
-                    lines.append(_rod(p, box[i | bit], width, ink))
+        for i, bit in _framing.cell_edges(box, (1, 2, 4)):
+            lines.append(_rod(box[i], box[i | bit], width, ink))
     yield rods, scene.material.bond_gloss, False
     yield lines, -1.0, False
 
 
-def _instances(ctx, program, items, sphere):
-    stride = G["segments"] + 1
-    angle = np.linspace(0, 2 * np.pi, stride)
-    phi = np.linspace(-np.pi / 2, np.pi / 2, G["segments"] // 2 + 1)[:, None]
-    r, z = (np.cos(phi), np.sin(phi)) if sphere else (1.0, np.array([[0.0], [1.0]]))
-    data = np.stack(np.broadcast_arrays(r * np.cos(angle), r * np.sin(angle), z), axis=-1)
-    idx = np.arange(data.size // 3).reshape(-1, stride)[:-1, :-1].reshape(-1, 1)
-    faces = idx + [0, 1, stride, 1, stride + 1, stride]
-    vao = ctx.vertex_array(
-        program,
-        [
-            (ctx.buffer(data.astype("f")), "3f", "local"),
-            (
-                ctx.buffer(np.array(items, "f")),
-                "3f 3f 3f 3f 3f /i",
-                "origin",
-                "x",
-                "y",
-                "z",
-                "tint",
-            ),
-        ],
-        ctx.buffer(faces.astype("i")),
-    )
-    vao.render(instances=len(items))
+@contextmanager
+def _session(backend):
+    """Lazy, batch-local GL ownership. No current-context or data cache across calls."""
+    ctx = None
+
+    def acquire():
+        nonlocal ctx
+        if ctx is None:
+            ctx = open_context(backend)
+            ctx.gc_mode = "context_gc"
+            ctx.extra = {}
+        return ctx
+
+    try:
+        yield acquire
+    finally:
+        if ctx is not None:
+            try:
+                with ctx:
+                    ctx.extra.clear()
+                    ctx.fbo = None
+                    ctx.gc()
+            finally:
+                ctx.release()
 
 
-def _overlay(
-    ctx,
-    target,
-    scene,
-    scale,
-    rot,
-    center,
-    opacity,
-    mode,
-    *,
-    capture=None,
-    shader=None,
-    legacy=False,
-    layers=None,
+def _check_maps(
+    return_result, atom_id_map=False, depth_map=False, max_map_bytes=None, *, size=None
 ):
-    # Select one surface per pixel per pass, then blend it exactly once.
-    if layers is None:
-        values = preset_values("acoord" if scene.preset == "acoord" and not legacy else "vesta")
-        layers = surface_layers(scene, values, opacity, False)
-    meshes = []
-    programs = {}
-    for (p, n, idx, color), params in layers:
-        mat = params["material"]
-        fragment = shader or (GLASS_SHADE if mat["model"] == "glass" else SHADE)
-        if fragment not in programs:
-            programs[fragment] = ctx.program(vertex_shader=SURFACE, fragment_shader=fragment)
-        program = programs[fragment]
-        program["scale"].value = scale
-        blend = params["blend"]
-        alpha = params["opacity"]
-        if blend["model"] == "exponential":
-            alpha = 1 - (1 - alpha) ** blend[mode]
-        program["peel"].value = mode == "back"
-        data = np.column_stack(((p - center) @ rot, n @ rot, np.broadcast_to(color, p.shape))).astype(
-            "f"
-        )
-        vao = ctx.vertex_array(
-            program, [(ctx.buffer(data), "3f 3f 3f", "p", "n", "rgb")], ctx.buffer(idx)
-        )
-        meshes.append((vao, program, alpha, mat))
-    if not meshes:
-        return
-    quad = ctx.vertex_array(ctx.program(vertex_shader=QUAD, fragment_shader=BLEND), [])
-    layer = ctx.texture(target.size, 4)
-    # Preserve opaque depth for the E4 cell pass when peeling from the back.
-    opaque = target.depth_attachment
-    opaque.compare_func = ""
-    depths = [
-        ctx.depth_texture(target.size) if mode == "back" else opaque,
-        ctx.depth_texture(target.size),
-    ]
-    for d in depths:
-        d.compare_func = ""
-    buffers = [ctx.framebuffer([layer], d) for d in depths]
-    ctx.blend_func = gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA
-    # Each nonempty pass is strictly nearer. Stop at the first empty depth layer.
-    query = ctx.query(samples=True)
-    i = 0
-    while True:
-        if mode == "back":
-            buffers[1 - i % 2].use()
-            buffers[1 - i % 2].clear(depth=0)
-            (opaque if i == 0 else depths[i % 2]).use(0)
-            ctx.depth_func = ">"
-        else:
-            ctx.framebuffer([layer]).clear()
-            buffers[0].use()
-            depths[1].use(0)
-            ctx.depth_func = "<"
-        ctx.enable_only(gl.DEPTH_TEST)
-        with query:
-            for vao, program, alpha, mat in meshes:
-                program["alpha"].value = alpha
-                for key, value in mat.items():
-                    uniform = "iso_" + key
-                    if uniform in program:
-                        program[uniform].value = value
-                vao.render()
-        if not query.samples:
-            break
-        if capture is not None:
-            capture(layer, depths[1 - i % 2] if mode == "back" else depths[0])
-        target.use()
-        ctx.enable_only(gl.BLEND)
-        layer.use(0)
-        quad.render(vertices=3)
-        if mode != "back":
-            break
-        i += 1
+    """Validate before a batch can scan its inputs or force a first-frame result."""
+    for name, enabled in (("atom_id_map", atom_id_map), ("depth_map", depth_map)):
+        if type(enabled) is not bool:
+            raise TypeError(f"{name} must be a boolean")
+        if enabled and not return_result:
+            raise ValueError(f"{name}=True requires return_result=True")
+    if max_map_bytes is not None:
+        if type(max_map_bytes) is not int or max_map_bytes < 0:
+            raise ValueError("max_map_bytes must be a nonnegative integer")
+        if not (atom_id_map or depth_map):
+            raise ValueError("max_map_bytes requires atom_id_map or depth_map")
+        if size is not None:
+            w, h = View(size=size).size
+            required = w * h * 4 * (atom_id_map + depth_map)
+            if required > max_map_bytes:
+                raise ValueError(
+                    f"Requested maps need {required} bytes per frame, exceeding max_map_bytes={max_map_bytes}"
+                )
 
 
 def render(
@@ -294,183 +144,486 @@ def render(
     appearance=None,
     preset=None,
     save_scene=None,
+    camera=None,
+    return_result=False,
+    atom_id_map=False,
+    depth_map=False,
+    max_map_bytes=None,
+    pixels_per_angstrom=None,
+    **options,
+):
+    """Render to Pillow or request a RenderResult with the actual projection.
+
+    The default is view="top", projection="orthographic". For perspective,
+    fov is the vertical angle in degrees and pixels_per_angstrom measures
+    scale on the camera center plane. Automatic framing fits visible geometry.
+
+    With return_result=True, atom_id_map and depth_map independently request
+    opaque pixel-center hits. Depth is in Å, positive away from the camera
+    relative to its central plane, with +inf for background. Transparent layers
+    and 2D overlays are ignored. max_map_bytes caps the combined CPU output
+    arrays per image (4 bytes per pixel per map), independent of supersampling.
+
+    The output suffix selects PNG, TIFF or a single-page lossless raster PDF.
+    dpi=600 by default. Changing dpi never resamples the image or moves atoms.
+    transparent=True preserves alpha in all formats and returns RGBA. The RGB
+    background is retained for later opaque renders of the same scene.
+    save_scene records the final camera and background. Loading that scene
+    reuses its camera until a new camera, view, rotation, size or scale is given.
+    """
+    with _session(backend) as acquire:
+        return _render(
+            acquire,
+            source,
+            output,
+            camera=camera,
+            background=background,
+            appearance=appearance,
+            preset=preset,
+            save_scene=save_scene,
+            return_result=return_result,
+            atom_id_map=atom_id_map,
+            depth_map=depth_map,
+            max_map_bytes=max_map_bytes,
+            pixels_per_angstrom=pixels_per_angstrom,
+            **options,
+        )
+
+
+def render_layers(
+    scenes,
+    output=None,
+    *,
+    camera=None,
+    space=None,
+    backend="auto",
+    background=None,
+    pixels_per_angstrom=None,
+    **options,
+) -> Image.Image:
+    """Render Scene layers in one depth buffer, downsampling only the final image.
+
+    The first scene sets the view, background, cell, axes and sampling. With
+    no explicit camera the view fits the combined geometry. Lighting, AO and
+    bonds stay local to each scene. Transparent meshes share one depth pass.
+    Equal opaque depths keep the first layer. Return a Pillow RGB/RGBA image.
+    As in render(), the suffix selects PNG, TIFF or PDF. dpi sets the print scale.
+
+    For different grid origins choose space='scene' to superimpose the local
+    origins, or 'absolute' to preserve the displacement in Å. Camera coordinates
+    are relative to the first origin, including subpixel translations.
+    """
+    if space not in (None, "scene", "absolute"):
+        raise ValueError("Use space='scene' or space='absolute'")
+    unknown = options.keys() - View.__dataclass_fields__.keys()
+    if unknown:
+        raise ValueError(f"Unexpected layer options: {sorted(unknown)}")
+    scenes = tuple(scenes)
+    if not scenes:
+        raise ValueError("Expected at least one scene")
+    if not all(isinstance(scene, Scene) for scene in scenes):
+        raise TypeError("render_layers expects Scene objects. Use load() for each layer.")
+    base = scenes[0]
+    origin = np.asarray(base.metadata.get("origin", (0, 0, 0)), float)
+    extra = []
+    for scene in scenes[1:]:
+        delta = np.asarray(scene.metadata.get("origin", (0, 0, 0)), float) - origin
+        if delta.any():
+            if space is None:
+                raise ValueError("Different grid origins: choose space='scene' or space='absolute'")
+            if space == "absolute":
+                scene = replace(
+                    scene,
+                    positions=scene.positions + delta,
+                    surfaces=[(p + delta, n, ids, rgb) for p, n, ids, rgb in scene.surfaces],
+                )
+        extra.append(scene)
+    with _session(backend) as acquire:
+        return _render(
+            acquire,
+            base,
+            output,
+            camera=camera,
+            background=background,
+            pixels_per_angstrom=pixels_per_angstrom,
+            _extra=extra,
+            **options,
+        )
+
+
+def _render(
+    acquire,
+    source,
+    output=None,
+    *,
+    camera=None,
+    return_result=False,
+    atom_id_map=False,
+    depth_map=False,
+    max_map_bytes=None,
+    frame=None,
+    _panel_center=False,
+    background=None,
+    appearance=None,
+    preset=None,
+    save_scene=None,
     pixels_per_angstrom=None,
     _lighting=None,
     _cell_edges=None,
     _cell_nodes=None,
     _cell_pass=None,
+    _extra=(),
     **options,
 ):
-    """Render with a CSS RGB background and optional fixed pixels per angstrom."""
-    if appearance is not None and (preset is not None or not isinstance(appearance, Style)):
-        raise ValueError("Use appearance=Style(...) without preset")
+    known_size = camera.size if isinstance(camera, Camera) else options.get("size")
+    _check_maps(return_result, atom_id_map, depth_map, max_map_bytes, size=known_size)
     if pixels_per_angstrom is not None and (
         type(pixels_per_angstrom) not in (float, int)
         or not np.isfinite(pixels_per_angstrom)
         or pixels_per_angstrom <= 0
     ):
         raise ValueError("Expected a positive finite pixel scale")
-    if output is not None:
-        output = Path(output)
-        if output.suffix.lower() != ".png" or (
-            isinstance(source, (str, Path)) and Path(source).resolve() == output.resolve()
-        ):
-            raise ValueError("Choose a separate .png output")
-    settings = {k: options.pop(k) for k in View.__dataclass_fields__ if k in options}
-    if isinstance(source, Scene) and options:
-        raise ValueError(f"Unexpected options: {list(options)}")
-    if isinstance(source, Scene):
-        scene = source if preset is None else source.with_preset(preset)
-    else:
-        scene = load(source, preset=preset, **options)
-    if appearance is not None:
-        scene = replace(scene).configure(appearance=appearance)
-    source_scene = scene
-    custom = scene.appearance_doc is not None
-    config = (
-        scene.appearance_doc["frozen"]
-        if custom
-        else preset_values("acoord" if scene.preset == "acoord" else "vesta")
+    if output is not None or save_scene is not None:
+        if output is not None:
+            output = validate_output(output)
+        if save_scene is not None and Path(save_scene).suffix.lower() != ".json":
+            raise ValueError("Choose a separate .json scene output")
+        inputs = input_paths(source, options.get("format")) + input_paths(options.get("potential"))
+        check_paths(inputs, (output, save_scene))
+    projection_override = pixels_per_angstrom is not None or bool(
+        options.keys() & View.PROJECTION_KEYS
     )
+    if camera is not None:
+        if not isinstance(camera, Camera):
+            raise TypeError("Expected a Camera")
+        if projection_override:
+            raise ValueError("Locked camera already specifies size, orientation and pixel scale")
+        options.update(size=camera.size, projection=camera.projection, fov=camera.fov)
+        options.setdefault("axes", camera.axes)
+    source_scene, scene, view, config, layers = _prepare(source, preset, appearance, **options)
+    if camera is None and not projection_override and not _extra:
+        camera = source_scene.camera
+    custom = scene.appearance_doc is not None
     if background is None:
-        background = config["background"]
+        background = source_scene.background or config["background"]
     if not isinstance(background, str):
+        raise ValueError("Expected an RGB background color")  # noqa: TRY004 - public validation error
+    rgb_background = ImageColor.getrgb(background)
+    if len(rgb_background) != 3:
         raise ValueError("Expected an RGB background color")
-    clear = ImageColor.getrgb(background)
-    if len(clear) != 3:
-        raise ValueError("Expected an RGB background color")
-    if custom:
-        scene = apply(scene, config)
-        settings.setdefault("cell", scene.view.cell and config["cell"]["visible"])
-        if scene.view.axes is None:
-            settings.setdefault("axes", config["axes"]["visible"])
-    view = scene.view.updated(**settings)
-    layers = list(surface_layers(scene, config, view.opacity, custom))
-    if custom:
-        scene = replace(scene, surfaces=[mesh for mesh, _ in layers])
+    clear = (0, 0, 0, 0) if view.transparent else rgb_background
     size, ss, cell = view.size, view.ss, view.cell
     w, h = size
-    rot = _basis(scene.cell, view.view) @ view.matrix()
-    if (
-        save_scene
-        and isinstance(source, (str, Path))
-        and Path(source).resolve() == Path(save_scene).resolve()
-    ):
-        raise ValueError("Choose a separate JSON output")
-    center = scene.cell.sum(axis=0) * 0.5
-    pos = (scene.positions - center) @ rot
-    box = (np.array(list(product((0, 1), repeat=3))) - 0.5) @ scene.cell @ rot
-    colors, radii, sticks, visible = resolve(scene, view.style)
-    if not visible.any() and not (cell or scene.surfaces):
-        raise ValueError("Nothing visible")
-    extent = (abs(pos[visible]) + radii[visible, None]).max(axis=0, initial=0.0)
-    if cell or scene.surfaces:
-        extent = np.maximum(
-            extent, abs(box).max(axis=0) + (G["cellRadius"] if scene.material.curvature else 0.007)
-        )
-    camera = config["camera"]
-    factor = (2 * camera["fit"] if custom else G["frameFraction"]) / max(extent[0] / w, extent[1] / h)
+    if max_map_bytes is not None and known_size is None:
+        _check_maps(return_result, atom_id_map, depth_map, max_map_bytes, size=size)
     standard = all(hook is None for hook in (_lighting, _cell_pass, _cell_edges, _cell_nodes))
-    axes = standard if view.axes is None else view.axes
-    if standard or axes:
-        from . import _framing
+    axes = standard and not scene.molecular if view.axes is None else view.axes
     if standard and config["cell"]["model"] == "screen":
         from functools import partial
 
         _cell_pass = partial(_framing.cell_pass, config=config["cell"])
-    if standard and camera["framing"] == "balanced" and pixels_per_angstrom is None:
-        factor = _framing.balance(
-            scene, pos, radii, visible, sticks, box, center, rot, view, fit=camera["fit"]
+    colors, radii, sticks, visible = resolve(scene, view.style)
+    rot = _orientation(scene, view) if camera is None else np.asarray(camera.rotation)
+    # A wire or sheet can sit arbitrarily far from zero on its open axes.
+    center_geometry = scene.molecular or (not cell and scene.cell_rank < 3)
+    if camera is not None:
+        center = np.array(camera.center)
+    elif center_geometry and not cell:
+        center = scene.positions[visible].mean(axis=0) if visible.any() else np.zeros(3)
+    else:
+        center = scene.cell.sum(axis=0) * 0.5
+    pos = (scene.positions - center) @ rot
+    box = (_CORNERS @ scene.cell - center) @ rot
+    auto_fit = camera is None and pixels_per_angstrom is None
+    spec = config["camera"]
+    fit = spec["fit"] if spec["framing"] == "balanced" else 2 * spec["fit"]
+    frustum = None
+    offset = camera.offset if camera is not None else (0, 0)
+    if view.projection == "perspective":
+        if camera is not None:
+            frustum = _framing.Frustum(size, view.fov, offset=offset)
+        elif auto_fit:
+            frustum = _framing.Frustum(size, view.fov, fit)
+        else:
+            reserve = _axes_reserve(scene, view, rot, config) if axes else 0
+            offset = (0, -(reserve // 2))
+            frustum = _framing.Frustum(size, view.fov, reserve=reserve)
+    if _extra and not (cell or visible.any() or scene.surfaces):
+        lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+    else:
+        lo, hi = _framing.bounds(
+            scene, pos, radii, visible, sticks, box, center, rot, view, frustum
         )
-    if pixels_per_angstrom is not None:
-        factor = 2 * pixels_per_angstrom
+    overlays = []
+    for source_layer in _extra:
+        overrides = {k: options[k] for k in ("style", "opacity") if k in options}
+        _, other, other_view, values, meshes = _prepare(source_layer, cell=False, **overrides)
+        points = (other.positions - center) @ rot
+        resolved = resolve(other, other_view.style)
+        _, radius, rods, enabled = resolved
+        if not (enabled.any() or meshes):
+            continue
+        low, high = _framing.bounds(
+            other, points, radius, enabled, rods, None, center, rot, other_view, frustum
+        )
+        lo, hi = np.minimum(lo, low), np.maximum(hi, high)
+        overlays.append((other, other_view, values, points, resolved))
+        layers.extend(meshes)
+    if not overlays and lo[0] == np.inf:
+        raise ValueError("Nothing visible")
+    extent = np.maximum(abs(lo), abs(hi))
+    if not scene.molecular and (cell or scene.surfaces):
+        extent = np.maximum(
+            extent, abs(box).max(axis=0) + (G["cellRadius"] if scene.material.curvature else 0.007)
+        )
+    shift = np.zeros(3)
+    if camera is None:
+        centered = (
+            center_geometry
+            or _panel_center
+            or (auto_fit and standard and spec["framing"] == "balanced")
+        )
+        if frustum is not None:
+            shift, ppa, half_depth = frustum.fit(lo, hi, pixels_per_angstrom)
+        elif centered:
+            shift = (lo + hi) / 2
+            if not center_geometry:
+                shift[2] = 0.0
+            if pixels_per_angstrom is not None and axes:
+                shift[1] -= _axes_reserve(scene, view, rot, config) / (2 * pixels_per_angstrom)
+        if frustum is not None or centered:
+            pos -= shift
+            box -= shift
+            for _, _, _, points, _ in overlays:
+                points -= shift
+            center += rot @ shift
+            lo, hi = lo - shift, hi - shift
+            extent[:2] = (hi - lo)[:2] / 2
+            if center_geometry:
+                extent[2] = (hi[2] - lo[2]) / 2
+        if frustum is not None:
+            base_factor = 2 * ppa
+        else:
+            base_factor = (
+                2 * pixels_per_angstrom
+                if pixels_per_angstrom is not None
+                else fit / max(extent[0] / w, extent[1] / h, 1e-12)
+            )
+            half_depth = max(extent[2] / 0.95, 1e-6)
+    else:
+        base_factor = camera.pixels_per_angstrom * 2
+        half_depth = camera.half_depth
+
+    def objects(ppa):
+        cell_edges = _cell_edges(box, ppa) if cell and _cell_edges else None
+        return _objects(
+            scene,
+            pos,
+            radii,
+            box,
+            sticks,
+            cell and _cell_pass is None,
+            colors,
+            visible,
+            cell_edges,
+            config if custom else None,
+        )
 
     def draw(fit):
-        lighting = _lighting
         factor = base_factor * fit / 90 if fit != 90 else base_factor
-        scale = (factor / w, factor / h, -0.95 / extent[2])
-        ctx = open_context(backend)
-        try:
+        scale = (factor / w, factor / h, -1 / half_depth)
+        inverse_distance = (factor / 2) / frustum.focal if frustum is not None else 0.0
+        ctx = acquire()
+        with ctx:
+            ctx.gc()
             dims = (w * ss, h * ss)
             if max(dims) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
                 raise ValueError("Reduce size or ss for this GPU")
-            target = ctx.framebuffer([ctx.texture(dims, 4)], ctx.depth_texture(dims))
+            target = ctx.extra.get("target")
+            if target is None or target.size != dims:
+                target = ctx.framebuffer([ctx.texture(dims, 4)], ctx.depth_texture(dims))
+                ctx.extra["target"] = target
+            target.viewport = (0, 0, *dims)
+            ctx.depth_func = "<"
             target.use()
-            target.clear(*(v / 255 for v in clear), 1)
+            target.clear(*(v / 255 for v in clear[:3]), 0 if view.transparent else 1)
             ctx.enable_only(gl.DEPTH_TEST)
-            light = config["lighting"]
-            ao = light["spacefill_ao" if view.style == "spacefill" else "ao"]
-            directional = light["model"] == "satin" or ao > 0 or light["direction"] != [0, 0, 1]
-            if lighting is None and directional and visible.any():
-                lighting = Light(
-                    "satin",
-                    light["direction"],
-                    ao,
-                )
-            fragment = lighting.fragment if lighting else FRAG
-            program = ctx.program(vertex_shader=VERT, fragment_shader=fragment)
-            mat = scene.material
-            program["ambient"].value = mat.ambient
-            program["diffuse"].value = mat.diffuse
-            # Scale by the longest lattice vector so rotation leaves lighting stable.
-            span = max(np.linalg.norm(scene.cell, axis=1).max(), 1e-6)
-            program["curvature"].value = mat.curvature / span
-            program["inverseSpan"].value = 1 / span if mat.curvature and not scene.surfaces else 1
-            program["scale"].value = scale
-            program["fog_rate"].value = mat.volume_fog_rate if scene.surfaces else mat.fog_rate
-            program["fog_start"].value = mat.volume_fog_start if scene.surfaces else mat.fog_start
-            if lighting:
-                lighting.bind(ctx, program, pos[visible], radii[visible])
-            cell_edges = _cell_edges(box, factor / 2) if cell and _cell_edges else None
-            for items, gloss, sphere in _objects(
+            program = _paint(
+                ctx,
+                scale,
                 scene,
+                view,
+                config,
                 pos,
                 radii,
-                box,
-                sticks,
-                cell and _cell_pass is None,
-                colors,
                 visible,
-                cell_edges,
-                config if custom else None,
-            ):
-                if not items:
-                    continue
-                program["shininess"].value = mat.shininess if sphere else mat.bond_shininess
-                program["sphere"].value = sphere
-                program["gloss"].value = gloss
-                _instances(ctx, program, items, sphere)
+                objects(factor / 2),
+                _lighting,
+                inverse_distance=inverse_distance,
+            )
+            for other, other_view, values, points, resolved in overlays:
+                tint, radius, rods, enabled = resolved
+                groups = _objects(
+                    other,
+                    points,
+                    radius,
+                    None,
+                    rods,
+                    False,
+                    tint,
+                    enabled,
+                    config=values if other.appearance_doc else None,
+                )
+                _paint(
+                    ctx,
+                    scale,
+                    other,
+                    other_view,
+                    values,
+                    points,
+                    radius,
+                    enabled,
+                    groups,
+                    inverse_distance=inverse_distance,
+                )
             if cell and _cell_nodes:
                 # Unlit vertex markers share depth with the cell but never occlude ambient light.
                 nodes = _cell_nodes(box, factor / 2)
                 program["sphere"].value = True
                 program["gloss"].value = -1.0
                 _instances(ctx, program, nodes, True)
-            if scene.surfaces:
-                _overlay(ctx, target, scene, scale, rot, center, view.opacity, view.mode, layers=layers)
+            if layers:
+                _overlay(
+                    ctx,
+                    target,
+                    scene,
+                    scale,
+                    rot,
+                    center,
+                    view.opacity,
+                    view.mode,
+                    layers=layers,
+                    inverse_distance=inverse_distance,
+                )
             if cell and _cell_pass:
-                _cell_pass(ctx, target, program, box, factor / 2)
-            im = Image.frombytes("RGB", dims, target.read(components=3), "raw", "RGB", 0, -1)
-        finally:
-            ctx.release()
+                kwargs = {"inverse_distance": inverse_distance} if standard else {}
+                _cell_pass(ctx, target, program, box, factor / 2, **kwargs)
+            # Filter premultiplied color and coverage together, including glass
+            # and hidden cell lines. Unpremultiply once at output resolution.
+            mode = "RGBa" if view.transparent else "RGB"
+            im = Image.frombytes(mode, dims, target.read(components=len(mode)), "raw", mode, 0, -1)
         if ss > 1:
             im = im.resize(size, Image.Resampling.LANCZOS)
+        if view.transparent:
+            im = im.convert("RGBA")
+            if ss > 1:
+                # Lanczos can leave a one-unit color at zero coverage.
+                im.paste((0, 0, 0, 0), mask=im.getchannel("A").point([255] + [0] * 255))
+        if offset != (0, 0):
+            shifted = Image.new(im.mode, size, clear)
+            shifted.paste(im, offset)
+            return shifted
         return im
 
-    base_factor = factor
+    fit = 90
     if axes:
-        im = _framing.fixed_axes(
-            draw, scene.cell @ rot, size, clear, pixels_per_angstrom is None, config=config["axes"]
+        basis = np.eye(3) if scene.molecular else scene.cell
+        im, fit, pan = _framing.fixed_axes(
+            draw,
+            basis @ rot,
+            size,
+            clear,
+            auto_fit,
+            config=config["axes"],
+            labels="xyz" if scene.molecular else "abc",
+            placement=True,
         )
+        if auto_fit:
+            offset = pan
     else:
-        im = draw(90)
+        im = draw(fit)
+    if camera is None:
+        camera = Camera(
+            size,
+            center,
+            rot,
+            base_factor * fit / 180,
+            half_depth,
+            offset,
+            axes,
+            projection=view.projection,
+            fov=view.fov,
+        )
+    elif axes != camera.axes:
+        camera = replace(camera, axes=axes)
+    clipped = bool(max(abs(lo[2]), abs(hi[2])) > half_depth)
+    if frustum is not None:
+        clipped |= frustum.outside(shift, camera.pixels_per_angstrom)
+    else:
+        xy = np.array([lo[:2], hi[:2]]) * camera.pixels_per_angstrom * [1, -1]
+        # C1 translates an already rasterized image. Check both clipping rectangles.
+        reach = np.maximum(abs(xy), abs(xy + offset))
+        clipped |= bool(np.any(reach > np.array(size) / 2 + 1e-6))
+    if clipped and not auto_fit:
+        frame = scene.metadata.get("frame", frame)
+        label = "Structure" if frame is None else f"Frame {frame}"
+        warnings.warn(f"{label} extends outside the fixed camera", stacklevel=3)
+    ids = depths = None
+    if atom_id_map or depth_map:
+
+        def groups():
+            ppa = camera.pixels_per_angstrom
+            for items, _, sphere in objects(ppa):
+                yield items, sphere, sphere
+            if cell and _cell_nodes:
+                yield _cell_nodes(box, ppa), True, False
+            if cell and standard and _cell_pass:
+                spec = config["cell"]
+                inv = camera.inverse_distance
+                yield list(_framing.edges(box, ppa, spec, inverse_distance=inv)), False, False
+                if spec["node_size"]:
+                    yield (
+                        _framing.nodes(
+                            box, ppa, spec["node_size"], spec["color"], inverse_distance=inv
+                        ),
+                        True,
+                        False,
+                    )
+
+        ids, depths = _pick_atoms(
+            acquire(),
+            camera,
+            groups(),
+            visible,
+            layers,
+            atom_id_map=atom_id_map,
+            depth_map=depth_map,
+        )
+    im.info["dpi"] = (view.dpi, view.dpi)
     if output is not None:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        im.save(output, format="PNG", dpi=(600, 600), compress_level=3)
+        save_image(im, output)
     if save_scene is not None:
-        saved = replace(source_scene, view=view)
+        saved = replace(
+            source_scene,
+            view=replace(view, axes=axes),
+            camera=camera,
+            background="#{:02x}{:02x}{:02x}".format(*rgb_background),
+        )
         if custom:
             saved.configure(cell=view.cell)
-            saved.appearance_doc["frozen"]["background"] = "#%02x%02x%02x" % clear
+            saved.appearance_doc["frozen"]["background"] = saved.background
         saved.save(save_scene)
+    if return_result:
+        return RenderResult._capture(
+            im,
+            camera,
+            scene,
+            radii,
+            visible,
+            clipped,
+            ids,
+            depths,
+            view=view,
+            background=background,
+        )
     return im

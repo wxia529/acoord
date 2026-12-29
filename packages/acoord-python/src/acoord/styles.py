@@ -214,7 +214,6 @@ def apply(scene, values):
 
     import numpy as np
 
-    from .appearance import rule
     from .presets import Material
 
     atoms = values["atoms"]
@@ -228,7 +227,25 @@ def apply(scene, values):
     def radii(name):
         return np.array([atoms[name]["elements"][e] for e in scene.symbols], float)
 
-    colors = np.array([rgb(atoms["colors"]["elements"][e]) for e in scene.symbols], float).reshape(-1, 3)
+    rules, bonds = resolve_overrides(scene, values)
+    colors = np.array([rgb(atoms["colors"]["elements"][e]) for e in scene.symbols], float).reshape(
+        -1, 3
+    )
+    return replace(
+        scene,
+        material=material,
+        colors=colors,
+        radii=radii("radii"),
+        spacefill_radii=radii("spacefill") * atoms["spacefill"]["scale"],
+        rules=rules,
+        bond_styles=bonds,
+    )
+
+
+def resolve_overrides(scene, values):
+    """Resolve local atom and bond rules without allocating per-atom materials."""
+    from .appearance import rule
+
     local = []
     bonds = {}
     selectors = ("element", "site", "image", "index")
@@ -243,15 +260,7 @@ def apply(scene, values):
             bonds.setdefault(r["bond"], {}).update(r)
         elif "element" not in r or r["element"] in scene.symbols:
             local.append(rule(scene, **r))
-    return replace(
-        scene,
-        material=material,
-        colors=colors,
-        radii=radii("radii"),
-        spacefill_radii=radii("spacefill") * atoms["spacefill"]["scale"],
-        rules=local + scene.rules,
-        bond_styles=bonds,
-    )
+    return local + scene.rules, bonds
 
 
 def surface_layers(scene, values, opacity, recolor):

@@ -6,8 +6,12 @@ from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
+from PIL import ImageColor
 
-from .appearance import View
+from ._periodic import cell_rank
+from .appearance import View, source_id_array
+from .bonds import normalize_rules
+from .camera import Camera, FrameInfo
 from .presets import Material
 
 FORMAT = "acoord/1"
@@ -48,8 +52,21 @@ def save(scene, path):
         "bonds": scene.bonds,
         "surfaces": meshes,
     }
+    if scene._bond_rules:
+        doc["bond_rules"] = {"-".join(pair): rule for pair, rule in scene._bond_rules.items()}
+    if scene._manual_bonds:
+        doc["manual_bonds"] = sorted(scene._manual_bonds)
+    if scene.camera is not None:
+        doc["camera"] = scene.camera.to_dict()
+    if scene.background is not None:
+        doc["background"] = scene.background
     if scene.mesh_signs:
         doc["mesh_signs"] = scene.mesh_signs
+    if scene.source_ids is not None:
+        doc["source_ids"] = scene.source_ids.tolist()
+        doc["source_positions"] = scene.source_positions.tolist()
+        doc["repeat_offsets"] = scene.repeat_offsets.tolist()
+        doc["image_offsets"] = scene.images.tolist()
     if scene.appearance_doc is not None:
         doc["appearance"] = scene.appearance_doc
     if scene.surface_signs:
@@ -82,11 +99,27 @@ def restore(path):
     try:
         n = len(doc["symbols"])
         cell = array("cell", (3, 3))
+        metadata = doc["metadata"]
+        periodic = np.asarray(metadata.get("periodic", [True] * 3))
+        molecular = metadata.get("molecular", False)
+        if (
+            periodic.shape != (3,)
+            or periodic.dtype.kind != "b"
+            or type(molecular) is not bool
+            or (molecular and periodic.any())
+        ):
+            raise ValueError("Invalid periodicity")
+        origin = np.asarray(metadata.get("origin", [0] * 3), float)
+        if origin.shape != (3,) or not np.isfinite(origin).all():
+            raise ValueError("Invalid origin")
+        FrameInfo.from_metadata(metadata)
         ids = np.asarray(doc["site_ids"])
         counts = tuple(doc["counts"])
+        rank = cell_rank(cell, periodic)
         if (
             (not n and not doc["surfaces"])
-            or abs(np.linalg.det(cell)) < 1e-9
+            or (not rank and (not molecular or doc["view"]["cell"]))
+            or (rank != 3 and doc["surfaces"])
             or ids.shape != (n,)
             or (n and ids.dtype.kind not in "iu")
             or not (0 <= counts[0] <= counts[1] <= counts[2] == n)
@@ -94,24 +127,54 @@ def restore(path):
             or (n and ids.max() >= counts[0])
         ):
             raise ValueError("Invalid cell or site ids")
+
+        def valid_pair(i, j):
+            return type(i) is int and type(j) is int and 0 <= i < j < n
+
         for i, j, dashed in doc["bonds"]:
-            if type(i) is not int or type(j) is not int or not 0 <= i < j < n or type(dashed) != bool:
+            if not valid_pair(i, j) or type(dashed) is not bool:
                 raise ValueError("Invalid bond")
+        overrides = normalize_rules(
+            {tuple(k.split("-")): v for k, v in doc.get("bond_rules", {}).items()}
+        )
+        manual = doc.get("manual_bonds", [])
+        if not isinstance(manual, list) or any(not valid_pair(i, j) for i, j in manual):
+            raise ValueError("Invalid manual bond")
         scene = Scene(
             cell,
             array("positions", (n, 3)),
             doc["symbols"],
             array("radii", (n,)),
             array("colors", (n, 3)),
-            doc["bonds"],
+            [tuple(bond) for bond in doc["bonds"]],
             counts,
             doc.get("preset", "embedded"),
             [],
-            ids,
+            ids.astype(np.int64),
             metadata=doc["metadata"],
             view=View(**doc["view"]),
             material=Material(**doc.get("material", {})),
+            _bond_rules=overrides,
+            _manual_bonds={tuple(pair) for pair in manual},
         )
+        if "source_ids" in doc:
+            source_ids = source_id_array(doc["source_ids"])
+            images = np.asarray(doc["image_offsets"])
+            repeats = np.asarray(doc["repeat_offsets"])
+            if (
+                source_ids.shape != (n,)
+                or source_ids.dtype.kind not in "iuU"
+                or any(
+                    a.shape != (n, 3) or a.dtype.kind not in "iu" or np.any(a[:, ~periodic])
+                    for a in (images, repeats)
+                )
+                or np.any(repeats < 0)
+            ):
+                raise ValueError("Invalid atom provenance")
+            scene.source_ids = source_ids
+            scene.source_positions = array("source_positions", (n, 3))
+            scene.repeat_offsets = repeats
+            scene.image_offsets = images
         if "spacefill_radii" in doc:
             scene.spacefill_radii = array("spacefill_radii", (n,))
             if np.any(scene.spacefill_radii <= 0):
@@ -121,7 +184,9 @@ def restore(path):
         for mesh in doc["surfaces"]:
 
             def unpack(key, dtype, mesh=mesh):
-                return np.frombuffer(b64decode(mesh[key], validate=True), dtype=dtype).reshape(-1, 3)
+                return np.frombuffer(b64decode(mesh[key], validate=True), dtype=dtype).reshape(
+                    -1, 3
+                )
 
             p = unpack("points", "<f8")
             normals = unpack("normals", "<f8")
@@ -156,6 +221,15 @@ def restore(path):
             from .styles import Style
 
             scene.configure(appearance=Style.from_dict(doc["appearance"]))
+        if "camera" in doc:
+            scene.camera = Camera(**doc["camera"])
+            if scene.camera.size != scene.view.size:
+                raise ValueError("Camera and scene must use the same output size")
+        if "background" in doc:
+            color = doc["background"]
+            if not isinstance(color, str) or len(ImageColor.getrgb(color)) != 3:
+                raise ValueError("Expected an RGB background color")
+            scene.background = color
         return scene
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise ValueError(f"Invalid scene: {exc}") from exc

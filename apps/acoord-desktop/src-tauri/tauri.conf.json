@@ -1,6 +1,6 @@
 {
   "productName": "ACoord Desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "org.acoord.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

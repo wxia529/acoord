@@ -36,6 +36,11 @@ jobs:
         run: |
           acoord doctor --backend egl
           xvfb-run -a acoord doctor --backend default
+          xvfb-run -a python examples/benchmark_frames.py 10 --backend default --maps --json
       - run: python -m unittest discover -s tests -v
         env:
           ACOORD_RENDER_TESTS: '1'
+      - name: Measure streamed rendering in fresh processes
+        run: |
+          python examples/benchmark_frames.py 20 --maps --json
+          python examples/benchmark_frames.py 100 --maps --json

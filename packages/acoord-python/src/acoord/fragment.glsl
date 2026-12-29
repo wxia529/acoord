@@ -11,6 +11,16 @@ void main(){
     // Keep the original fixed half-vector for embedded legacy materials.
     vec2 tilt=curvature>0. ? -viewPosition.xy*curvature : vec2(.020,-.016);
     vec3 H=normalize(vec3(tilt,1.));
+#ifdef ACOORD_CAMERA
+    if(inverseDistance>0.) {
+        vec3 eye=normalize(vec3(0.,0.,1.)-viewPosition*inverseDistance);
+#ifdef ACOORD_SATIN
+        H=eye;
+#else
+        H=normalize(eye+vec3(0.,0.,1.));
+#endif
+    }
+#endif
 #ifdef ACOORD_SATIN
     vec3 c=illuminate(N,H);
 #else

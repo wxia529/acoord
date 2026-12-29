@@ -14,14 +14,20 @@ export default defineConfig({
     logo: { light: '/logo-light.svg', dark: '/logo-dark.svg' },
 
     nav: [
+      { text: 'Gallery', link: '/gallery/' },
       { text: 'Python', link: '/python' },
       { text: 'Desktop', link: '/desktop' },
       { text: 'VS Code', link: '/guide/' },
-      { text: 'Volume Explorer', link: '/volumes' },
-      { text: 'VESTA', link: '/vesta' },
-      { text: 'Tutorials', link: '/tutorials/' },
-      { text: 'Features', link: '/features/' },
-      { text: 'GitHub', link: 'https://github.com/wxia529/acoord' },
+      {
+        text: 'Guides',
+        items: [
+          { text: 'Overview', link: '/overview' },
+          { text: 'Volume Explorer', link: '/volumes' },
+          { text: 'VESTA', link: '/vesta' },
+          { text: 'Tutorials', link: '/tutorials/' },
+          { text: 'Features', link: '/features/' },
+        ],
+      },
     ],
 
     sidebar: {
