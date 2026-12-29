@@ -15,7 +15,7 @@ layout, while native `.acoord` stores coordinates as JSON numbers.
 | XYZ | ✅ | ✅ | `.xyz` | Simple atomic coordinates |
 | CIF | ✅ | ✅ | `.cif` | Crystallographic Information File |
 | POSCAR | ✅ | ✅ | `POSCAR`, `CONTCAR`, `.vasp`, `.poscar` | VASP input structure |
-| XDATCAR | ✅ | ❌ | `XDATCAR`, `.xdatcar` | VASP MD trajectory |
+| XDATCAR | ✅ | ✅ | `XDATCAR`, `.xdatcar` | VASP MD trajectory |
 | OUTCAR | ✅ | ❌ | `OUTCAR`, `.outcar` | VASP output file |
 | PDB | ✅ | ✅ | `.pdb` | Protein Data Bank |
 | Gaussian | ✅ | ✅ | `.gjf`, `.com` | Gaussian input |
@@ -28,6 +28,32 @@ layout, while native `.acoord` stores coordinates as JSON numbers.
 | CASTEP Output | ✅ | ❌ | `.castep` | CASTEP output file |
 | SIESTA fdf | ✅ | ✅ | `.fdf` | SIESTA input structure |
 | ACoord Native | ✅ | ✅ | `.acoord` | Native format with full metadata |
+
+### Additional structure readers
+
+| Format | Read | Write | Scope |
+|---|---|---|---|
+| CP2K, ABINIT, NWChem, Q-Chem, Wannier90 | yes | geometry | Save to a new file and retain source calculation settings |
+| GROMACS GRO, LAMMPS data and dump | yes | geometry | GRO and dump can carry multiple frames |
+| DFTB+ GEN, FHI-aims, xTB coord, XSF | yes | geometry | See core format notes for units and periodicity |
+| MOL/SDF V2000, MOL2, Cube | yes | no | Explicit connectivity for molecules. Open Cube fields in [Volume Explorer](/volumes) |
+| QCSchema, Chemical JSON, pymatgen JSON | yes | no | Selected molecular and ordered periodic geometries |
+
+## Saving edited inputs
+
+ACoord preserves calculation settings where the format supports them.
+
+- Gaussian, ORCA, QE, STRU, OpenMX, SIESTA, and related formats preserve
+  non-structure sections where the parser supports round-trip metadata.
+- QE Save As asks whether to write `ATOMIC_POSITIONS crystal` or `angstrom`;
+  VASP/POSCAR Save As similarly asks for `Direct` or `Cartesian` coordinates.
+- Fixed-atom or selective-dynamics flags are written only when there is a real
+  constraint. If all atoms are unconstrained, writable formats omit the redundant
+  fixed/free flags where the format allows it.
+- Ordinary saves preserve all XYZ and XDATCAR frames. Use **Save As** to export
+  one frame to a separate file. OUTCAR, QE output and CASTEP output are read-only.
+
+Use **Save As** for a geometry-only conversion. Check warnings about constraints, ghost centers and calculation settings before replacing any input.
 
 ## Format Details
 
@@ -96,7 +122,7 @@ Molecular dynamics trajectory format.
 - ✅ Multiple frames (trajectory)
 - ✅ Frame-by-frame navigation
 - ✅ Animation playback
-- ❌ Writing (export individual frames as POSCAR)
+- ✅ Save the trajectory or use **Save As** to extract a frame as POSCAR
 
 #### OUTCAR
 

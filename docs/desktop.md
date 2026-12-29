@@ -1,6 +1,8 @@
 # ACoord Desktop
 
-Use Desktop to prepare periodic models and compare geometries in separate tabs. Open a structure or choose a crystal template on the welcome screen.
+[Download Desktop](https://github.com/wxia529/acoord/releases/tag/desktop-v0.3.0) for Windows (installer or ZIP), Linux (AppImage, DEB or RPM) or macOS (universal ZIP). The macOS build is ad hoc signed and has no Apple notarization.
+
+Open a structure or choose a crystal template on the welcome screen. Use the [mouse controls](/features/3d-visualization) to inspect it before editing.
 
 ## Preview a surface
 

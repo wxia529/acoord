@@ -2,7 +2,6 @@
 
 import os
 import unittest
-import weakref
 from dataclasses import replace
 from unittest.mock import patch
 
@@ -100,13 +99,19 @@ class MapBudget(unittest.TestCase):
             raise AssertionError("Scanned an over-budget sequence")
 
         with patch("acoord.renderer.open_context", side_effect=AssertionError):
-            with self.assertRaisesRegex(ValueError, "return_result"):
-                render(Atoms("He"), depth_map=True)
-            for policy in ("first", "shared", "locked", "independent"):
-                with self.assertRaisesRegex(ValueError, "return_result"):
-                    next(render_many([Atoms("He")], camera=policy, depth_map=True))
-            with self.assertRaisesRegex(TypeError, "boolean"):
-                render(Atoms("He"), depth_map=1, return_result=True)
+            for flag in ("atom_id_map", "depth_map"):
+                with self.subTest(flag=flag):
+                    with self.assertRaisesRegex(ValueError, "return_result"):
+                        render(Atoms("He"), **{flag: True})
+                    for policy in ("first", "shared", "locked", "independent"):
+                        with (
+                            self.subTest(camera=policy),
+                            self.assertRaisesRegex(ValueError, "return_result"),
+                        ):
+                            next(render_many([Atoms("He")], camera=policy, **{flag: True}))
+                    for bad in (1, "yes"):
+                        with self.assertRaisesRegex(TypeError, "boolean"):
+                            render(Atoms("He"), return_result=True, **{flag: bad})
             for budget in (-1, 1.1, True, "10000"):
                 with (
                     self.subTest(budget=budget),
@@ -148,17 +153,6 @@ class MapBudget(unittest.TestCase):
                 [atom, atom], depth_map=True, max_map_bytes=nbytes, camera=mode, **opts
             )
             self.assertEqual([f.map_nbytes for f in frames], [nbytes, nbytes])
-
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
-    def test_batch_drops_consumed_maps(self):
-        def sources():
-            yield Atoms("He")
-            self.assertIsNone(first())
-            yield Atoms("Ne")
-
-        batch = render_many(sources(), size=(64, 64), ss=1, return_result=True, depth_map=True)
-        first = weakref.ref(next(batch).depth_map)
-        self.assertEqual(len(list(batch)), 1)
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_composite_matches_joint_render(self):

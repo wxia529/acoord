@@ -1,7 +1,6 @@
 """Frame formats and resolution are independent of camera geometry and stride."""
 
 import os
-import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
+from io_checks import link_or_skip
 from PIL import Image
+from PIL.PdfParser import PdfParser
 from render_checks import assert_same_render
 
 from acoord import render_frames, render_many, render_video, save_image
@@ -29,7 +30,7 @@ class FrameExportOptions(unittest.TestCase):
                 render_frames(unreadable, "unused", dpi=dpi)
             with self.subTest(dpi=dpi), self.assertRaises((TypeError, ValueError)):
                 next(render_many(unreadable, camera="shared", dpi=dpi))
-        for option in ({"dpi": 144}, {"frame_format": "tiff"}):
+        for option in ({"dpi": 144}, {"frame_format": "tiff"}, {"transparent": True}):
             with self.assertRaisesRegex(ValueError, next(iter(option))):
                 render_video(unreadable, "unused.gif", **option)
 
@@ -93,21 +94,19 @@ class FrameExports(unittest.TestCase):
             if dpi == 288:
                 self.assertEqual(write(dpi, overwrite=True), 2)
             for index in (1, 3):
-                data = (self.folder / f"frame_{index:04d}.pdf").read_bytes()
-                self.assertTrue(data.startswith(b"%PDF-"))
-                box = re.search(rb"/MediaBox\s*\[([^]]+)\]", data)
-                self.assertIsNotNone(box)
-                expected = (0, 0, 144 * 72 / dpi, 72 * 72 / dpi)
-                np.testing.assert_allclose(list(map(float, box[1].split())), expected)
+                path = self.folder / f"frame_{index:04d}.pdf"
+                with PdfParser(filename=str(path)) as pdf:
+                    self.assertEqual(len(pdf.pages), 1)
+                    box = pdf.read_indirect(pdf.pages[0])[b"MediaBox"]
+                    np.testing.assert_allclose(box, (0, 0, 144 * 72 / dpi, 72 * 72 / dpi))
 
     def test_input_alias_protected_even_with_overwrite(self):
-        source = self.folder / "trajectory.xyz"
-        source.write_text("1\nFrame 0\nHe 0 0 0\n", encoding="utf8")
-        original = source.read_bytes()
-        try:
-            (self.folder / "frame_0000.tif").hardlink_to(source)
-        except OSError:
-            self.skipTest("File system does not support hard links")
-        with self.assertRaisesRegex(ValueError, "separate"):
-            render_frames(source, self.folder, frame_format="tif", overwrite=True, **self.opts)
-        self.assertEqual(source.read_bytes(), original)
+        for ext, fmt in (("extxyz", "png"), ("xyz", "tif")):
+            with self.subTest(source=ext, output=fmt):
+                source = self.folder / f"trajectory.{ext}"
+                source.write_text("1\nFrame 0\nHe 0 0 0\n" * 2, encoding="utf8")
+                original = source.read_bytes()
+                link_or_skip(self.folder / f"frame_0000.{fmt}", source)
+                with self.assertRaisesRegex(ValueError, "separate"):
+                    render_frames(source, self.folder, frame_format=fmt, overwrite=True, **self.opts)
+                self.assertEqual(source.read_bytes(), original)

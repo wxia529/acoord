@@ -1,16 +1,14 @@
 """CLI preflight must fail before reading inputs or writing partial output sets."""
 
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from io_checks import assert_cli_error, link_or_skip, run_cli
 
-from acoord import Grid, load, read_grids, write_grid
-from acoord.cli import main
+from acoord import Grid, read_grids, write_grid
 
 
 class Preflight(unittest.TestCase):
@@ -24,16 +22,8 @@ class Preflight(unittest.TestCase):
         self.camera = self.folder / "camera.json"
         self.grid = self.folder / "data.dx"
 
-    def cli(self, *args):
-        with patch("sys.argv", ["acoord", *map(str, args)]), redirect_stdout(io.StringIO()):
-            main()
-
     def reject(self, reason, *args):
-        error = io.StringIO()
-        with redirect_stderr(error), self.assertRaises(SystemExit) as cm:
-            self.cli(*args)
-        self.assertEqual(cm.exception.code, 2)
-        self.assertIn(reason, error.getvalue().splitlines()[-1])
+        assert_cli_error(self, reason, *args)
         self.assertFalse(self.png.exists())
 
     def test_camera_and_multiple_json_outputs(self):
@@ -48,11 +38,8 @@ class Preflight(unittest.TestCase):
     def test_hardlinked_input_and_outputs(self):
         ids = self.folder / "ids.npy"
         depth = self.folder / "depth.npy"
-        try:
-            ids.hardlink_to(self.source)
-            depth.hardlink_to(self.source)
-        except OSError as exc:
-            self.skipTest(f"Hard links unavailable: {exc}")
+        link_or_skip(ids, self.source)
+        link_or_skip(depth, self.source)
         self.reject("separate", self.source, "-o", self.png, "--atom-id-map", ids)
         args = [self.folder / "other.xyz", "-o", self.png]
         self.reject("separate", *args, "--atom-id-map", ids, "--depth-map", depth)
@@ -61,10 +48,7 @@ class Preflight(unittest.TestCase):
     def test_symlinked_scene(self):
         alias = self.folder / "scene.json"
         self.camera.write_text("original camera")
-        try:
-            alias.symlink_to(self.camera)
-        except OSError as exc:
-            self.skipTest(f"Symbolic links unavailable: {exc}")
+        link_or_skip(alias, self.camera, symbolic=True)
         args = [self.source, "-o", self.png, "--load-camera", self.camera]
         self.reject("separate", *args, "--save-scene", alias)
         self.assertEqual(self.camera.read_text(), "original camera")
@@ -121,16 +105,11 @@ class Preflight(unittest.TestCase):
         with patch.object(Grid, "plot_slice") as plot:
             average = ["--channel", "data", "--average", "c", "--csv", csv]
             plane = ["--miller", 0, 0, 1, "--levels", 2, 4]
-            self.cli(self.grid, *average, "--convert", converted, *plane, "-o", self.png)
+            run_cli(self.grid, *average, "--convert", converted, *plane, "-o", self.png)
         plot.assert_called_once_with(self.png, [0, 0, 1], 0.0, levels=[2, 4])
         np.testing.assert_allclose(np.loadtxt(csv, delimiter=",", skiprows=1)[:, 1], [12, 13, 14])
         np.testing.assert_array_equal(read_grids(converted)["data"].values, grid.values)
         with patch.object(Grid, "render_volume") as volume:
             args = ["--volume", "--view", "side", "--limit", 5, "--opacity", 0.4]
-            self.cli(self.grid, *args, "--size", 91, 72, "-o", self.png)
+            run_cli(self.grid, *args, "--size", 91, 72, "-o", self.png)
         volume.assert_called_once_with(self.png, view="side", limit=5, opacity=0.4, size=[91, 72])
-
-    def test_standalone_scene_needs_no_renderer(self):
-        with patch("acoord.cli.render", side_effect=AssertionError):
-            self.cli(self.source, "--save-scene", self.camera)
-        self.assertEqual(load(self.camera).symbols, ["He"])

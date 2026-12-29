@@ -1,0 +1,52 @@
+name: Python rendering
+description: Set up OpenGL and run the full suite or focused platform tests.
+inputs:
+  suite:
+    description: full, smoke or benchmark (environment only)
+    default: full
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: pip
+        cache-dependency-path: |
+          packages/acoord-python/pyproject.toml
+          .github/actions/render/action.yml
+    - if: runner.os == 'Windows'
+      uses: ssciwr/setup-mesa-dist-win@v3
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri xvfb xauth
+    - shell: bash
+      working-directory: packages/acoord-python
+      run: |
+        python -m pip install ".[iso,grids]"
+        acoord doctor
+    - if: inputs.suite != 'benchmark'
+      shell: bash
+      working-directory: packages/acoord-python
+      env:
+        ACOORD_RENDER_TESTS: '1'
+        SUITE: ${{ inputs.suite }}
+      run: |
+        python -m acoord examples/1527821.cif -o smoke.png --size 256 256
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          acoord doctor --backend egl
+          xvfb-run -a acoord doctor --backend default
+          xvfb-run -a python -m acoord examples/1527821.cif -o x11.png --size 256 256 --backend default
+        fi
+        if [[ "$SUITE" == smoke ]]; then
+          cd tests
+          python -m unittest -v test_backend test_runtime test_isosurface test_fog \
+            test_perspective test_cli_formats test_exports
+        else
+          python -m unittest discover -s tests -v
+        fi
+    - if: always() && inputs.suite != 'benchmark'
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        STATUS: ${{ job.status }}
+      run: echo "Python rendering · $RUNNER_OS · $SUITE · **$STATUS**" >> "$GITHUB_STEP_SUMMARY"

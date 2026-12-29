@@ -13,6 +13,7 @@ from .appearance import View, source_id_array
 from .bonds import normalize_rules
 from .camera import Camera, FrameInfo
 from .presets import Material
+from .styles import Style, _classic_fog, preset_values
 
 FORMAT = "acoord/1"
 
@@ -69,6 +70,11 @@ def save(scene, path):
         doc["image_offsets"] = scene.images.tolist()
     if scene.appearance_doc is not None:
         doc["appearance"] = scene.appearance_doc
+    else:
+        doc["fog"] = scene._saved_fog or (
+            preset_values("acoord")["fog"] if scene.preset == "acoord"
+            else _classic_fog(vars(scene.material))
+        )
     if scene.surface_signs:
         doc["surface_signs"] = scene.surface_signs
     if scene.spacefill_radii is not None:
@@ -218,9 +224,12 @@ def restore(path):
                 raise ValueError("Invalid mesh signs")
             scene.mesh_signs = signs
         if "appearance" in doc:
-            from .styles import Style
-
             scene.configure(appearance=Style.from_dict(doc["appearance"]))
+        elif "fog" in doc:
+            scene._saved_fog = Style(fog=doc["fog"]).resolve()["fog"]
+        else:
+            # Pre-depth snapshots embedded only the original material coefficients.
+            scene._saved_fog = _classic_fog(vars(scene.material))
         if "camera" in doc:
             scene.camera = Camera(**doc["camera"])
             if scene.camera.size != scene.view.size:

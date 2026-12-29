@@ -8,6 +8,11 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reused: ${{ steps.ci.outputs.reused }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +26,30 @@ jobs:
           [[ "$GITHUB_REF" =~ ^refs/tags/(desktop-|python-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
           test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse "$GITHUB_SHA^{commit}")" = "$(git rev-parse HEAD)"
+      - name: Verify CI for the same commit on main
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_ci.py
+
   ci:
     needs: tag
-    uses: ./.github/workflows/ci.yml
+    if: needs.tag.outputs.reused != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - uses: ./.github/actions/check
+
   rendering:
     needs: tag
-    uses: ./.github/workflows/python-render.yml
+    if: needs.tag.outputs.reused != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/render

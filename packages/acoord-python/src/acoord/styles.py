@@ -37,6 +37,8 @@ def merge(base, patch, path=""):
             base = COMPONENTS[path][patch["use"]]
         elif path == "isosurface.material" and "model" in patch and patch["model"] != base.get("model"):
             base = {}
+        if path == "fog" and "mode" in patch and patch["mode"] != base.get("mode"):
+            base = COMPONENTS[path][patch["mode"]]
     if not isinstance(patch, dict):
         return deepcopy(patch)
     result = deepcopy(base)
@@ -94,6 +96,18 @@ class _Section:
         return self
 
 
+_LEGACY_FOG = {
+    "fog_rate": "strength",
+    "fog_start": "start",
+    "volume_fog_rate": "volume_strength",
+    "volume_fog_start": "volume_start",
+}
+
+
+def _classic_fog(light):
+    return {**COMPONENTS["fog"]["classic"], **{v: light[k] for k, v in _LEGACY_FOG.items()}}
+
+
 class Style(_Section):
     """Editable preset with validated, transactional overrides."""
 
@@ -121,21 +135,29 @@ class Style(_Section):
         validate(doc)
         name = doc["extends"]
         base = doc["frozen"] if "frozen" in doc else preset_values(name)
-        for key, value in dict(
-            _name=name, _title=doc.get("name", name), _base=base, _frozen="frozen" in doc
-        ).items():
+        # Frozen documents predating the fog component store classic fog in lighting.
+        if "fog" not in base:
+            base = {**base, "fog": _classic_fog(base["lighting"])}
+        for key, value in {
+            "_name": name, "_title": doc.get("name", name), "_base": base, "_frozen": "frozen" in doc
+        }.items():
             object.__setattr__(self, key, value)
         self._update(doc.get("changes", {}))
 
     def _update(self, changes):
-        validate(dict(format=FORMAT, extends=self._name, changes=changes))
+        validate({"format": FORMAT, "extends": self._name, "changes": changes})
         values = merge(self._base, changes)
+        light = changes.get("lighting")
+        if "fog" not in changes and isinstance(light, dict) and any(
+            key in light for key in _LEGACY_FOG
+        ):
+            values["fog"] = _classic_fog(values["lighting"])
         # Resolve partial layer components against the global material before freezing.
         for layer in values["layers"]:
             for key in ("material", "blend", "colors"):
                 if key in layer:
                     layer[key] = merge(values["isosurface"][key], layer[key], "isosurface." + key)
-        validate(dict(format=FORMAT, extends=self._name, frozen=values))
+        validate({"format": FORMAT, "extends": self._name, "frozen": values})
         object.__setattr__(self, "_values", values)
         object.__setattr__(self, "_changes", deepcopy(changes))
 

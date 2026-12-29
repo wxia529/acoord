@@ -1,10 +1,11 @@
 import unittest
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
+from ase import Atoms
 
-from acoord import Grid, read_grids, write_grid
+from acoord import Grid, load, read_grids, write_grid
 
 
 class GridTests(unittest.TestCase):
@@ -19,8 +20,6 @@ class GridTests(unittest.TestCase):
         )
 
     def test_periodic_window(self):
-        from ase import Atoms
-
         grid = self.grid
         grid.periodic[:2] = True
         grid.atoms = Atoms("Cu", positions=[grid.origin + [1.9995, 1, 1] @ grid.steps])
@@ -35,16 +34,28 @@ class GridTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grid.window(lo, (2, 2, 3))
 
-    def test_formats(self):
-        self.grid.unit = "e/Å³"
-        for suffix in ("cube", "xsf", "dx"):
-            path = self.root / ("field." + suffix)
-            write_grid(path, self.grid)
-            field = next(iter(read_grids(path).values()))
-            self.assertEqual(field.unit, self.grid.unit)
-            np.testing.assert_allclose(field.steps, self.grid.steps)
-            np.testing.assert_allclose(field.origin, self.grid.origin)
-            np.testing.assert_allclose(field.values, self.grid.values)
+    def test_grid_roundtrip_and_periodic_metadata(self):
+        for periodic in ((False, False, False), (True, False, True)):
+            grid = Grid(
+                self.grid.values, self.grid.steps, self.grid.origin, periodic=periodic, unit="e/Å³"
+            )
+            for suffix in ("cube", "xsf", "dx"):
+                with self.subTest(suffix=suffix, periodic=periodic):
+                    path = self.root / f"field.{suffix}"
+                    write_grid(path, grid)
+                    if any(periodic):
+                        # Unknown metadata following the flags must be harmless.
+                        text = path.read_text(encoding="utf8")
+                        self.assertIn("periodic=101", text.splitlines()[0])
+                        text = text.replace("periodic=101", "periodic=101 foo")
+                        path.write_text(text, encoding="utf8")
+                    field = next(iter(read_grids(path).values()))
+                    self.assertEqual(field.unit, grid.unit)
+                    np.testing.assert_array_equal(field.periodic, periodic)
+                    np.testing.assert_array_equal(field.values, grid.values)
+                    np.testing.assert_allclose(field.steps, grid.steps)
+                    np.testing.assert_allclose(field.origin, grid.origin)
+                    np.testing.assert_allclose(field.cell, grid.cell)
 
     def test_interpolation(self):
         g = self.grid
@@ -85,22 +96,6 @@ class GridTests(unittest.TestCase):
             self.assertEqual(list(read_grids(path)), labels)
         self.assertEqual(read_grids(path, format="vasp")["total"].unit, "unknown")
 
-    def test_periodic_metadata(self):
-        field = Grid(
-            self.grid.values, self.grid.steps, periodic=(True, False, True), unit="e/Å³"
-        )
-        for suffix in ("cube", "dx", "xsf"):
-            path = self.root / ("test." + suffix)
-            write_grid(path, field)
-            self.assertIn("periodic=101", path.read_text().splitlines()[0])
-            path.write_text(
-                path.read_text().replace("periodic=101", "periodic=101 foo")
-            )
-            restored = next(iter(read_grids(path).values()))
-            np.testing.assert_equal(restored.values, field.values)
-            np.testing.assert_equal(restored.periodic, field.periodic)
-            np.testing.assert_allclose(restored.cell, field.cell)
-
     def test_averages(self):
         distance, planar, macro = self.grid.averages(2, 3)
         np.testing.assert_allclose(planar, [10, 11, 12, 13])
@@ -124,13 +119,18 @@ class GridTests(unittest.TestCase):
         np.testing.assert_allclose(field.origin, [0, 0, .8])
         self.assertEqual(field.atoms[0].symbol, "H")
 
-    def test_open_cube_sites_stay_at_endpoint(self):
-        from ase import Atoms
-        from acoord import load
-
-        grid = Grid(self.grid.values, np.eye(3), atoms=Atoms("H", positions=[[1., 0., 0.]]))
+    def test_open_grid_origin_and_endpoint(self):
+        # A translated open grid contains an interior site and an endpoint.
+        # The latter must survive the translation without wrapping to zero.
+        positions = [[9, 4, -3], [10, 3, -4]]
+        grid = Grid(
+            np.zeros((3, 3, 3)), np.eye(3), origin=[8, 3, -4],
+            atoms=Atoms("H2", positions=positions),
+        )
         scene = load(grid)
-        np.testing.assert_allclose(scene.positions, [[1., 0., 0.]])
+        np.testing.assert_allclose(scene.positions, [[1, 1, 1], [2, 0, 0]])
+        np.testing.assert_allclose(scene.source_positions, positions)
+        np.testing.assert_allclose(scene.positions + scene.metadata["origin"], positions)
         with self.assertRaises(ValueError):
             load(grid, repeat=(2, 1, 1))
 

@@ -99,7 +99,7 @@ exported as different atom roles.
 
 ### Move Multiple Atoms
 
-- Select atoms, then **right-click + Shift + Alt + drag**
+- Select atoms, then **Shift + Alt + right-drag** from empty space
 
 ## Copying Atoms
 

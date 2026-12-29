@@ -8,6 +8,9 @@ permissions:
   contents: read
 jobs:
   checks:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/release-checks.yml
   packages:
     needs: checks
@@ -23,6 +26,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: ACoord-*
           path: assets
           merge-multiple: true
       - name: Attach binaries to the tagged GitHub release
@@ -36,3 +40,5 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --generate-notes
           fi
+          echo "[Release $GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GH_REPO/releases/tag/$GITHUB_REF_NAME)" >> "$GITHUB_STEP_SUMMARY"
+          (cd assets && printf -- '- %s\n' *) >> "$GITHUB_STEP_SUMMARY"

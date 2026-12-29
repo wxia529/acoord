@@ -2,14 +2,15 @@
 
 import json
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 import numpy as np
 from jsonschema import Draft202012Validator
+from render_checks import assert_render_changed, assert_same_render
 
-from acoord import Grid, Style, load, load_figure, render, list_presets
+from acoord import Grid, Style, list_presets, load, load_figure, render
 from acoord.appearance import resolve
 from acoord.styles import VALIDATOR, apply, surface_layers
 
@@ -50,11 +51,11 @@ class AppearanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 s.bonds.radius = invalid
         for rule in (
-            dict(element="Xx", color="#123456"),
-            dict(index=-1, visible=False),
-            dict(site=0, image=[1, 2], radius=0.5),
-            dict(bond=0),
-            dict(index=1, scale=1, radius=2),
+            {"element": "Xx", "color": "#123456"},
+            {"index": -1, "visible": False},
+            {"site": 0, "image": [1, 2], "radius": 0.5},
+            {"bond": 0},
+            {"index": 1, "scale": 1, "radius": 2},
         ):
             with self.assertRaises(ValueError):
                 s.override(**rule)
@@ -86,7 +87,7 @@ class AppearanceTests(unittest.TestCase):
         styled = apply(scene, s.resolve())
         self.assertIs(scene.bonds, styled.bonds)
         self.assertEqual(scene.rules, [])
-        self.assertEqual(styled.bond_styles[0], dict(bond=0, radius=0.12, visible=False))
+        self.assertEqual(styled.bond_styles[0], {"bond": 0, "radius": 0.12, "visible": False})
         colors = resolve(styled, "ball-stick")[0]
         np.testing.assert_array_equal(colors[[0, -1]], [[1, 1, 1], [0, 1, 0]])
 
@@ -107,15 +108,16 @@ class AppearanceTests(unittest.TestCase):
                 scene.save(Path(tmp) / "scene.json")
                 self.assertEqual(load(Path(tmp) / "scene.json").appearance_doc, s.document(frozen=True))
 
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS"), "requires GL")
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires GL")
     def test_preset_parity_and_custom_render(self):
         scene = load(CIF)
-        opts = dict(size=(180, 160), ss=1, rotate=(20, 30, 0))
+        opts = {"size": (180, 160), "ss": 1, "rotate": (20, 30, 0)}
         for name in list_presets():
-            self.assertEqual(
-                render(scene, preset=name, **opts).tobytes(),
-                render(scene, appearance=Style(name), **opts).tobytes(),
-            )
+            with self.subTest(preset=name):
+                assert_same_render(
+                    render(scene, preset=name, **opts),
+                    render(scene, appearance=Style(name), **opts),
+                )
         s = Style(background="#080808")
         s.axes.scale = 0.85
         s.cell.visible = False
@@ -125,7 +127,7 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(render(scene, appearance=s, **opts).getpixel((0, 0)), (8, 8, 8))
         self.assertIsNone(scene.appearance_doc)
 
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS"), "requires GL and VTK")
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires GL and VTK")
     def test_independent_materials_and_snapshot(self):
         field = Grid(np.broadcast_to((-1.0) ** np.arange(7), (5, 5, 7)), np.eye(3))
         scene = load(field, iso=[0.3, 0.6], colors={"positive": "#123456"})
@@ -144,5 +146,5 @@ class AppearanceTests(unittest.TestCase):
             im = render(
                 scene, appearance=s, cell=False, axes=False, ss=1, size=(96, 96), save_scene=path
             )
-            self.assertEqual(im.tobytes(), render(path).tobytes())
-            self.assertNotEqual(im.tobytes(), render(path, preset="acoord").tobytes())
+            assert_same_render(im, render(path))
+            assert_render_changed(im, render(path, preset="acoord"))

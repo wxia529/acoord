@@ -1,10 +1,11 @@
-from dataclasses import replace
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
+from render_checks import assert_same_render
 
 from acoord import Grid, load, render
 
@@ -15,7 +16,7 @@ class IsosurfaceTests(unittest.TestCase):
         # Alternating signed planes with one zero crossing per interval.
         z = np.arange(21)
         self.field = Grid(np.broadcast_to((-1.)**z, (5, 5, 21)), np.eye(3))
-        self.options = dict(size=(96, 96), ss=1, cell=False, axes=False)
+        self.options = {"size": (96, 96), "ss": 1, "cell": False, "axes": False}
 
     def test_palette_and_snapshot(self):
         scene = load(self.field, iso=.5, colors={"positive": "#010203"})
@@ -46,7 +47,7 @@ class IsosurfaceTests(unittest.TestCase):
             # VESTA has separate front/back lighting, so compare in the same mode.
             nearest = faces[(p[faces, 2] == p[:, 2].max()).all(axis=1)]
             single = replace(styled, surfaces=[(p, n, nearest, colors)])
-            self.assertEqual(back.tobytes(), render(single, opacity=1., **opts).tobytes())
+            assert_same_render(back, render(single, opacity=1., **opts))
             self.assertGreater(back.getpixel((48,48))[1], back.getpixel((48,48))[0])
             alpha = .4 if preset == "acoord" else .49
-            self.assertEqual(render(styled, **opts).tobytes(), render(styled, opacity=alpha, **opts).tobytes())
+            assert_same_render(render(styled, **opts), render(styled, opacity=alpha, **opts))

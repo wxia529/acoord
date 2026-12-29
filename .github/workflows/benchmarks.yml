@@ -1,0 +1,51 @@
+name: Rendering benchmarks
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: packages/acoord-python
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/render
+        with:
+          suite: benchmark
+      - name: Stream frames with depth and atom ID maps in fresh processes
+        run: |
+          mkdir metrics
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a python examples/benchmark_frames.py 10 --backend default --maps --json > metrics/x11.json
+          fi
+          for n in 20 100; do
+            python examples/benchmark_frames.py "$n" --maps --json > "metrics/$n.json"
+          done
+      - name: Summarize time and peak memory
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          rows = [json.loads(path.read_bytes()) for path in Path("metrics").glob("*.json")]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Streamed rendering ·", os.environ["RUNNER_OS"], file=summary)
+              print("| Backend | Frames | Scan (s) | First (ms) | Rest (ms/frame) | Peak (MiB) |", file=summary)
+              print("|---|---:|---:|---:|---:|---:|", file=summary)
+              for row in sorted(rows, key=lambda r: r["frames"]):
+                  print("| {backend} | {frames} | {preflight_s:.3f} | {first_ms:.1f} | "
+                        "{remaining_ms_per_frame:.2f} | {peak_mib:.1f} |".format(**row), file=summary)
+      - uses: ./.github/actions/artifact
+        with:
+          product: Benchmark-${{ runner.os }}
+          path: packages/acoord-python/metrics/*.json

@@ -9,7 +9,7 @@ import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from PIL import Image
-from render_checks import assert_same_render
+from render_checks import assert_same_depth, assert_same_render
 
 from acoord import Camera, Grid, RenderResult, load, render, render_many
 
@@ -109,15 +109,22 @@ class CameraImages(unittest.TestCase):
                         (cols[-1] - cols[0] + 1) / 2, r.atoms[0].radius_px, delta=1
                     )
 
-    def test_cumof_actual_avoidance_replay(self):
+    def test_cumof_replay_and_supersampled_maps(self):
         scene = load(CIF)
         opts = {"size": (640, 640), "ss": 1, "view": "top"}
+        maps = {"return_result": True, "atom_id_map": True, "depth_map": True}
         default = render(scene, **opts)
-        r = render(scene, **opts, return_result=True)
+        r = render(scene, **opts, **maps)
         self.assertIsInstance(default, Image.Image)
         assert_same_render(default, r.image)
-        replay = render(scene, camera=Camera(**r.camera.to_dict()), ss=1)
-        assert_same_render(default, replay)
+        camera = Camera(**r.camera.to_dict())
+        ids_only = render(scene, camera=camera, ss=1, return_result=True, atom_id_map=True)
+        assert_same_render(default, ids_only.image)
+        np.testing.assert_array_equal(r.atom_id_map, ids_only.atom_id_map)
+        # Supersampling affects the image, but maps still sample pixel centers.
+        replay = render(scene, camera=camera, ss=2, **maps)
+        np.testing.assert_array_equal(r.atom_id_map, replay.atom_id_map)
+        assert_same_depth(replay.depth_map, r.depth_map, atol=1e-5)
         p = r.atom(site=51)
         q = r.atom(site=51, image=(0, -1, 0))
         self.assertNotEqual(p.display_index, q.display_index)
@@ -125,10 +132,17 @@ class CameraImages(unittest.TestCase):
         self.assertEqual(p.source_id, q.source_id)
         with self.assertRaises(KeyError):
             r.atom(site=51, image=(3, 3, 3))
-        # Use the actual PNG to test a projected center, not a second projection call.
+        # Cross-check the rendered silhouette, ID and surface for both images.
         for atom in (p, q):
-            x, y = np.floor(atom.center).astype(int)
-            self.assertNotEqual(r.image.getpixel((x, y)), (255, 255, 255))
+            with self.subTest(image=atom.image):
+                x, y = np.floor(atom.center).astype(int)
+                self.assertNotEqual(r.image.getpixel((x, y)), (255, 255, 255))
+                self.assertIs(r.pick(x, y), atom)
+                rows, cols = np.where(r.atom_id_map == atom.display_index)
+                centroid = [cols.mean() + 0.5, rows.mean() + 0.5]
+                np.testing.assert_allclose(centroid, atom.center, atol=1)
+                radius = atom.radius_px / r.camera.pixels_per_angstrom
+                self.assertAlmostEqual(r.depth_map[y, x], atom.depth - radius, delta=0.002)
         scene.positions[:] = 0
         self.assertNotEqual(p.position, (0.0, 0.0, 0.0))
 

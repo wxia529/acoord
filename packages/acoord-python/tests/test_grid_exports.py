@@ -5,11 +5,13 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
+from render_checks import assert_same_render
 
-from acoord import Grid
+from acoord import Grid, save_image
 
 
 class GridExports(unittest.TestCase):
@@ -67,21 +69,26 @@ class GridExports(unittest.TestCase):
         if not hasattr(gl, "vtkEGLRenderWindow"):
             self.skipTest("VTK has no EGL render window")
         size = (143, 99)
-        png = self.root / "volume.png"
-        self.grid.render_volume(png, size=size, dpi=150)
-        with Image.open(png) as image:
-            self.assertEqual(image.size, size)
-            np.testing.assert_allclose(image.info["dpi"], (150, 150), atol=0.02)
-            pixels = np.array(image)
+
+        def raster(path, fmt, dpi):
+            with patch("acoord.grid.save_image", wraps=save_image) as save:
+                self.grid.render_volume(path, size=size, dpi=dpi)
+            with Image.open(path) as image:
+                self.assertEqual(image.format, fmt)
+                self.assertEqual(image.size, size)
+                if fmt == "TIFF":
+                    self.assertEqual(image.info["dpi"], (dpi, dpi))
+                else:
+                    # PNG stores an integer number of pixels per metre.
+                    np.testing.assert_allclose(image.info["dpi"], (dpi, dpi), atol=0.02)
+                np.testing.assert_array_equal(image, save.call_args.args[0])
+                return np.array(image)
+
+        pixels = raster(self.root / "volume.png", "PNG", 150)
         # Top view: positive (yellow) in the upper left, negative (cyan) in the lower right.
         self.assertLess(pixels[:49, :71, 2].min(), 140)
         self.assertLess(pixels[50:, 72:, 0].min(), 140)
-        tiff = self.root / "plots" / "volume.tif"
-        self.grid.render_volume(tiff, size=size, dpi=300)
-        with Image.open(tiff) as image:
-            self.assertEqual(image.format, "TIFF")
-            self.assertEqual(image.info["dpi"], (300, 300))
-            np.testing.assert_array_equal(image, pixels)
+        assert_same_render(raster(self.root / "plots" / "volume.tif", "TIFF", 300), pixels)
         pdf = self.root / "volume.pdf"
         self.grid.render_volume(pdf, size=size, dpi=300)
         self.assertTrue(pdf.read_bytes().startswith(b"%PDF-"))

@@ -1,19 +1,16 @@
 """Selections operate on concrete displayed atoms, independently of styling."""
 
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.build import molecule
+from io_checks import run_cli
 
 from acoord import Grid, load
 from acoord.appearance import resolve
-from acoord.cli import main
 
 CIF = Path(__file__).resolve().parents[1] / "examples" / "cumof.cif"
 
@@ -71,9 +68,7 @@ class Selection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "out.json"
             rule = '{"within":[[51,[0,-1,0]],2],"bonded_to":[51,[0,-1,0]],"visible":false}'
-            args = ["acoord", str(CIF), "--set", rule, "--save-scene", str(path)]
-            with patch("sys.argv", args), redirect_stdout(io.StringIO()):
-                main()
+            run_cli(CIF, "--set", rule, "--save-scene", path)
             self.assertEqual(load(path).rules, [{"index": [43], "visible": False}])
 
     def test_invalid_queries_do_not_change_styles(self):

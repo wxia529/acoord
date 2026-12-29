@@ -17,8 +17,6 @@ from acoord import (
     annotate,
     load,
     render,
-    render_frames,
-    render_video,
 )
 
 
@@ -36,10 +34,6 @@ class AlphaCompositing(unittest.TestCase):
         self.assertEqual(output.getpixel((1, 0)), (170, 0, 85, 192))
         self.assertEqual(output.getpixel((2, 0)), (0, 0, 0, 0))
         self.assertEqual(red.getpixel((2, 0)), (255, 0, 0, 128))
-
-    def test_video_preflight(self):
-        with self.assertRaisesRegex(ValueError, "transparent"):
-            render_video([], "unused.gif", transparent=True)
 
 
 @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
@@ -108,13 +102,3 @@ class TransparentPNG(unittest.TestCase):
                 transparent=True,
             )
             self.assertAlmostEqual(image.getpixel((66, 66))[3], 127.5, delta=1)
-
-    def test_trajectory_pngs(self):
-        with tempfile.TemporaryDirectory() as folder:
-            frames = [Atoms("He"), Atoms("He", positions=[[0.2, 0, 0]])]
-            count = render_frames(frames, folder, size=(80, 80), ss=2, transparent=True)
-            self.assertEqual(count, 2)
-            for path in Path(folder).glob("*.png"):
-                with Image.open(path) as png:
-                    self.assertEqual(png.mode, "RGBA")
-                    self.assertEqual(png.getpixel((0, 0))[3], 0)

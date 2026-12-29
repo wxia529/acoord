@@ -6,11 +6,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops
-
-from acoord._framing import C1, compass, fixed_axes, _translation
+from render_checks import assert_render_changed, assert_same_render
 
 from acoord import list_presets, load, render
-
+from acoord._framing import C1, _translation, compass, fixed_axes
 
 CIF = Path(__file__).resolve().parents[1] / "examples" / "cumof.cif"
 
@@ -28,19 +27,29 @@ class Axes(unittest.TestCase):
             self.assertIs(restored.view.axes, False)
             self.assertIs(restored.view.cell, True)
 
-    @unittest.skipUnless(os.environ.get("ACOORD_RENDER_TESTS"), "needs OpenGL")
-    def test_axes_and_cell(self):
-        scene = load(CIF, preset="acoord").configure(size=(464, 362), ss=2)
-        images = {}
-        for cell in (True, False):
-            images[cell] = render(scene, cell=cell, axes=False)
-            default = render(scene, cell=cell)
-            self.assertEqual(default.tobytes(), render(scene, cell=cell, axes=True).tobytes())
-            diff = ImageChops.difference(default, images[cell]).getbbox()
-            self.assertIsNotNone(diff)
-            self.assertLess(diff[2], 100)
-            self.assertGreater(diff[1], 260)
-        self.assertNotEqual(images[True].tobytes(), images[False].tobytes())
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "needs OpenGL")
+    def test_shared_axes_and_independent_cell(self):
+        scene = load(CIF).configure(size=(464, 362))
+        corner = (0, 262, 100, 362)
+        reference = None
+        hidden = {}
+        for preset in list_presets():
+            for cell in ((True, False) if preset == "acoord" else (True,)):
+                with self.subTest(preset=preset, cell=cell):
+                    opts = {"preset": preset, "cell": cell, "ss": 2 if preset == "acoord" else 1}
+                    default = render(scene, **opts)
+                    assert_same_render(default, render(scene, axes=True, **opts))
+                    bare = render(scene, axes=False, **opts)
+                    hidden[preset, cell] = bare
+                    # Only the lower-left corner may change. Check the actual
+                    # compass across presets without depending on a call path.
+                    delta = ImageChops.difference(default, bare)
+                    if reference is None:
+                        reference = Image.new("RGB", default.size)
+                        reference.paste(delta.crop(corner), corner)
+                        self.assertGreater(np.asarray(reference).max(), 1)
+                    assert_same_render(delta, reference)
+        assert_render_changed(hidden["acoord", True], hidden["acoord", False])
         self.assertIsNone(scene.view.axes)
 
     def test_minimum_two_axis_pan(self):
@@ -72,18 +81,3 @@ class Axes(unittest.TestCase):
         calls.clear()
         fixed_axes(draw, basis, size, "white", False)
         self.assertEqual(calls, [90])
-
-    @unittest.skipUnless(os.environ.get("ACOORD_RENDER_TESTS"), "needs OpenGL")
-    def test_all_presets_share_c1(self):
-        from unittest.mock import patch
-        scene = load(CIF).configure(size=(540, 320), ss=1)
-        for name in list_presets():
-            with self.subTest(preset=name):
-                with patch("acoord._framing.fixed_axes", wraps=fixed_axes) as shared:
-                    default = render(scene, preset=name)
-                    shared.assert_called_once()
-                    self.assertTrue(shared.call_args.args[-1])
-                    hidden = render(scene, preset=name, axes=False)
-                    shared.assert_called_once()
-                self.assertNotEqual(default.tobytes(), hidden.tobytes())
-                self.assertEqual(default.tobytes(), render(scene, preset=name, axes=True).tobytes())

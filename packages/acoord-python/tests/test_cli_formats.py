@@ -1,23 +1,17 @@
 """CLI image formats, print resolution and preflight before I/O."""
 
-import io
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from io_checks import assert_cli_error, run_cli
 from PIL import Image
+from render_checks import assert_same_render
 
 from acoord import Grid, load, write_grid
-from acoord.cli import main
-
-
-def cli(*args):
-    with patch("sys.argv", ["acoord", *map(str, args)]), redirect_stdout(io.StringIO()):
-        main()
 
 
 class ImageFormatsCLI(unittest.TestCase):
@@ -42,18 +36,20 @@ class ImageFormatsCLI(unittest.TestCase):
             ("--video out.gif --frame-format tiff", "--frame-format"),
             ("--frames images --frame-format gif", "--frame-format"),
         ):
-            error = io.StringIO()
             with self.subTest(args=args):
-                with redirect_stderr(error), self.assertRaises(SystemExit) as exc:
-                    cli(self.folder / "missing.xyz", *args.split())
-                self.assertEqual(exc.exception.code, 2)
-                self.assertIn(expected, error.getvalue().splitlines()[-1])
+                assert_cli_error(self, expected, self.folder / "missing.xyz", *args.split())
 
     def test_scene_only_and_grid_forwarding(self):
         scene = self.folder / "scene.json"
-        with patch("acoord.cli.render", side_effect=AssertionError):
-            cli(self.source, "--dpi", 304.5, "--save-scene", scene)
-        self.assertEqual(load(scene).view.dpi, 304.5)
+        for options, dpi in (((), 600), (("--dpi", 304.5), 304.5)):
+            with (
+                self.subTest(options=options),
+                patch("acoord.cli.render", side_effect=AssertionError),
+            ):
+                run_cli(self.source, *options, "--save-scene", scene)
+                restored = load(scene)
+                self.assertEqual(restored.symbols, ["He"])
+                self.assertEqual(restored.view.dpi, dpi)
         grid = self.folder / "grid.dx"
         write_grid(grid, Grid(np.arange(27).reshape(3, 3, 3), np.eye(3)))
         pdf, tif = self.folder / "slice.PDF", self.folder / "volume.TiF"
@@ -61,8 +57,8 @@ class ImageFormatsCLI(unittest.TestCase):
             patch.object(Grid, "plot_slice") as plot,
             patch.object(Grid, "render_volume") as volume,
         ):
-            cli(grid, "--miller", 1, 0, 0, "-o", pdf, "--dpi", 240)
-            cli(grid, "--volume", "-o", tif, "--dpi", 320)
+            run_cli(grid, "--miller", 1, 0, 0, "-o", pdf, "--dpi", 240)
+            run_cli(grid, "--volume", "-o", tif, "--dpi", 320)
         plot.assert_called_once_with(pdf, [1, 0, 0], 0.0, levels=None, dpi=240)
         volume.assert_called_once_with(tif, dpi=320)
 
@@ -71,7 +67,7 @@ class ImageFormatsCLI(unittest.TestCase):
         scene, camera = self.folder / "scene.json", self.folder / "camera.json"
         png, tiff, pdf = (self.folder / f"img.{ext}" for ext in ("PNG", "TiFf", "PDF"))
         hits = self.folder / "ids.npy"
-        cli(
+        run_cli(
             self.source,
             "-o",
             png,
@@ -86,12 +82,12 @@ class ImageFormatsCLI(unittest.TestCase):
             "--dpi",
             304.5,
         )
-        cli(scene, "-o", tiff)
-        cli(scene, "-o", pdf, "--load-camera", camera, "--dpi", 144, "--atom-id-map", hits)
+        run_cli(scene, "-o", tiff)
+        run_cli(scene, "-o", pdf, "--load-camera", camera, "--dpi", 144, "--atom-id-map", hits)
         with Image.open(png) as left, Image.open(tiff) as right:
             self.assertEqual(left.size, (112, 80))
             self.assertEqual(right.mode, "RGBA")
-            np.testing.assert_array_equal(left, right)
+            assert_same_render(left, right)
             for image in (left, right):
                 dpi = np.asarray(image.info["dpi"], dtype=float)
                 np.testing.assert_allclose(dpi, [304.5] * 2, atol=0.02)
@@ -102,8 +98,8 @@ class ImageFormatsCLI(unittest.TestCase):
     def test_frame_output(self):
         frames = self.folder / "frames"
         args = [self.source, "--frames", frames, "--dpi", 150, "--size", 92, 72]
-        cli(*args, "--frame-format", "TIF")
-        cli(*args, "--frame-format", "pdf")
+        run_cli(*args, "--frame-format", "TIF")
+        run_cli(*args, "--frame-format", "pdf")
         with Image.open(frames / "frame_0000.tif") as image:
             self.assertEqual(image.size, (92, 72))
             self.assertEqual(tuple(map(float, image.info["dpi"])), (150, 150))

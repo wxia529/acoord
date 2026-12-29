@@ -53,6 +53,7 @@ class Scene:
     # Manual pairs pin their presence/absence in bonds. Display indices are append-only.
     _bond_rules: dict = field(default_factory=dict)
     _manual_bonds: set = field(default_factory=set)
+    _saved_fog: dict | None = None
 
     @property
     def molecular(self):
@@ -102,6 +103,7 @@ class Scene:
         if preset is not None:
             theme = get_preset(preset)
             self.appearance_doc = None
+            self._saved_fog = None
             self.radii, self.colors = theme.elements(self.symbols)
             self.spacefill_radii = theme.spacefill(self.symbols)
             self.palette, self.material = theme.name, theme.material

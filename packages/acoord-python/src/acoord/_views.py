@@ -65,6 +65,8 @@ def _prepare(source, preset=None, appearance=None, **options):
         if custom
         else preset_values("acoord" if scene.preset == "acoord" else "vesta")
     )
+    if not custom and scene._saved_fog is not None:
+        config = {**config, "fog": scene._saved_fog}
     if custom:
         scene = apply(scene, config)
         settings.setdefault("cell", scene.view.cell and config["cell"]["visible"])

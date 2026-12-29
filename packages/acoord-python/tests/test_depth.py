@@ -3,15 +3,12 @@
 import os
 import unittest
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 from ase import Atoms
-from render_checks import assert_same_depth, assert_same_render
 
 from acoord import Camera, Grid, load, render, render_many
 
-CIF = Path(__file__).resolve().parents[1] / "examples" / "cumof.cif"
 CAMERA = Camera((151, 111), (0, 0, 0), np.eye(3), 40, 3)
 DEPTH = {"return_result": True, "depth_map": True, "ss": 1}
 BOTH = {**DEPTH, "atom_id_map": True}
@@ -47,18 +44,24 @@ class DepthImages(unittest.TestCase):
         scene.bond_styles[0] = {"radius": 0.125}
         result = render(scene, camera=CAMERA, **BOTH)
         self.assertIsNone(result.pick(75, 55))
+        self.assertTrue(result.atoms[0].visible)
         self.assertAlmostEqual(result.depth_map[55, 75], -0.875, delta=1e-4)
+        scene.bond_styles[0]["visible"] = False
+        self.assertEqual(render(scene, camera=CAMERA, **BOTH).pick(75, 55).site, 0)
 
         atom = Atoms("He", positions=[[0, 1, 1]], cell=[2] * 3, pbc=True)
         camera = replace(CAMERA, center=(1, 1, 1))
-        scene = load(atom, boundary="cell")
-        result = render(scene, camera=camera, cell=True, **BOTH)
-        self.assertIsNone(result.pick(35, 55))
-        self.assertLess(result.depth_map[55, 35], -1.0)  # Front cell edge
-        self.assertLess(result.depth_map[15, 35], result.depth_map[55, 35])  # Corner marker
-        bare = render(scene, camera=camera, cell=False, **BOTH)
-        self.assertEqual(bare.pick(35, 55).site, 0)
-        self.assertTrue(np.isposinf(bare.depth_map[15, 35]))
+        for preset in ("acoord", "vesta"):
+            with self.subTest(preset=preset):
+                scene = load(atom, boundary="cell", preset=preset)
+                result = render(scene, camera=camera, cell=True, **BOTH)
+                self.assertIsNone(result.pick(35, 55))
+                self.assertLess(result.depth_map[55, 35], -1.0)  # Front cell edge
+                if preset == "acoord":
+                    self.assertLess(result.depth_map[15, 35], result.depth_map[55, 35])
+                bare = render(scene, camera=camera, cell=False, **BOTH)
+                self.assertIs(bare.pick(35, 55), bare.atoms[0])
+                self.assertTrue(np.isposinf(bare.depth_map[15, 35]))
 
     def test_opaque_and_transparent_isosurface(self):
         # The scalar is z relative to the grid origin. Linear interpolation
@@ -85,29 +88,6 @@ class DepthImages(unittest.TestCase):
         self.assertAlmostEqual(plane.depth_map[55, 75], -0.625, delta=1e-5)
         empty = render(surface, camera=camera, opacity=0.7, cell=False, **DEPTH)
         self.assertTrue(np.isposinf(empty.depth_map).all())
-
-    def test_offset_and_clipping(self):
-        scene = load(Atoms("He")).style(site=0, radius=0.5)
-        original = render(scene, camera=CAMERA, **DEPTH)
-        with self.assertWarnsRegex(UserWarning, "outside"):
-            shifted = render(scene, camera=replace(CAMERA, offset=(-68, 49)), **DEPTH)
-        expected = np.full_like(original.depth_map, np.inf)
-        expected[49:, :-68] = original.depth_map[:-49, 68:]
-        assert_same_depth(shifted.depth_map, expected)
-        self.assertTrue(shifted.clipped)
-
-    def test_cumof_replay_and_supersampling(self):
-        scene = load(CIF)
-        r = render(scene, view="top", size=(640, 640), **BOTH)
-        plain = render(scene, camera=r.camera, ss=1)
-        assert_same_render(plain, r.image)
-        replay = render(scene, camera=Camera(**r.camera.to_dict()), **{**DEPTH, "ss": 2})
-        np.testing.assert_allclose(replay.depth_map, r.depth_map, atol=1e-5)
-        for image in ((0, 0, 0), (0, -1, 0)):
-            atom = r.atom(site=51, image=image)
-            x, y = np.floor(atom.center).astype(int)
-            radius = atom.radius_px / r.camera.pixels_per_angstrom
-            self.assertAlmostEqual(r.depth_map[y, x], atom.depth - radius, delta=0.002)
 
     def test_batch_frames_have_independent_depth_buffers(self):
         frames = [Atoms("He", positions=[[0, 0, z]]) for z in (-1, 1)]

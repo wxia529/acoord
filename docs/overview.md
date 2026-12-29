@@ -1,21 +1,23 @@
 # ACoord documentation
 
-[Product home](/) · [Desktop](/desktop) · [VS Code](/guide/) · [Python](/python)
+## Choose a starting point
 
-## Prepare a model
+| What you have | What you want to do | Start here |
+|---|---|---|
+| A bulk crystal | Cut a slab, change the termination or add an adsorbate | [Desktop](/desktop) |
+| A simulation folder | Inspect coordinates and edit the input in place | [VS Code](/guide/) |
+| An ASE structure or a batch of files | Export figures at a consistent scale | [Python](/python) |
+| A density or potential grid | Plot an isosurface or export a profile | [Volume Explorer · 格点分析](/volumes) |
 
-- [Preview a surface and choose a termination](/desktop)
-- [Check structure formats and write support](/guide/file-formats)
-- [Edit atoms](/tutorials/editing-atoms) and [measure geometry](/features/bond-measurement)
+Wondering what the output looks like? [Browse seven figures and their Python code](/gallery/).
 
-## Analyze results
+## Work through a calculation
 
-- [Inspect simulation trajectories](/tutorials/working-with-trajectories)
-- [Open Volume Explorer, slice a grid and export a profile](/volumes)
-- [Automate analysis with Python](/python)
+1. [Open the structure](/guide/getting-started), [check distances](/features/bond-measurement) and [edit atoms](/tutorials/editing-atoms).
+2. [Check what the output format preserves](/guide/file-formats) before saving. Run the calculation in your simulation software.
+3. [Follow the relaxation](/tutorials/working-with-trajectories) and compare saved structures.
+4. [Reuse a VESTA style](/vesta) across tools or [export a publication figure with Python](/python/camera).
 
-## Create figures
+## Look something up
 
-- [Explore the gallery and reproduce each figure in Python](/gallery/)
-- [Share VESTA settings across clients](/vesta)
-- [Render an ASE structure and diagnose OpenGL](/python)
+[Mouse controls](/features/3d-visualization) · [Editor reference](/features/) · [Tutorials](/tutorials/) · [ABACUS workflows](/guide/abacus-workflows)

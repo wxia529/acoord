@@ -1,39 +1,23 @@
 """CLI export options and the files actually written by the renderer."""
 
-import io
 import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from io_checks import assert_cli_error, run_cli
 from PIL import Image
 from render_checks import assert_same_depth
 
 from acoord import Camera
-from acoord.cli import main
-
-
-def run_cli(*args):
-    output = io.StringIO()
-    with patch("sys.argv", ["acoord", *map(str, args)]), redirect_stdout(output):
-        main()
-    return output.getvalue()
 
 
 class ExportCLI(unittest.TestCase):
-    def assert_cli_error(self, reason, *args):
-        error = io.StringIO()
-        with redirect_stderr(error), self.assertRaises(SystemExit) as exc:
-            run_cli(*args)
-        self.assertEqual(exc.exception.code, 2)
-        self.assertIn(reason, error.getvalue().splitlines()[-1])
-
     def test_invalid_combinations_before_reading_input(self):
         for options, reason in [
             ("--frames frames --video out.gif", "--frames"),
@@ -56,7 +40,7 @@ class ExportCLI(unittest.TestCase):
             ("-o out.png --depth-map a.npy --max-map-bytes -1", "--max-map-bytes"),
         ]:
             with self.subTest(options=options):
-                self.assert_cli_error(reason, "missing.xyz", *options.split())
+                assert_cli_error(self, reason, "missing.xyz", *options.split())
 
     def test_combined_budget_checked_before_render(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +50,7 @@ class ExportCLI(unittest.TestCase):
             png, ids, depth = folder / "out.png", folder / "ids.npy", folder / "depth.npy"
             args = [path, "-o", png, "--size", 64, 48, "--depth-map", depth, "--atom-id-map", ids]
             with patch("acoord.renderer.open_context", side_effect=AssertionError):
-                self.assert_cli_error("bytes", *args, "--max-map-bytes", 8 * 64 * 48 - 1)
+                assert_cli_error(self, "bytes", *args, "--max-map-bytes", 8 * 64 * 48 - 1)
             self.assertEqual(list(folder.iterdir()), [path])
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")

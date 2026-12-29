@@ -1,119 +1,25 @@
-# Installation
+# Install ACoord for VS Code
 
-This page covers different ways to install ACoord.
+Use VS Code 1.90 or later on Windows, macOS or Linux. The 3D editor requires WebGL.
 
-## Method 1: VS Code Marketplace (Recommended)
+## Marketplace
 
-The easiest way to install ACoord is from the VS Code Marketplace.
+In **Extensions**, search for `wxia529.acoord` and choose **Install**. You can also [open the Marketplace listing](https://marketplace.visualstudio.com/items?itemName=wxia529.acoord).
 
-### Steps
+## Install a VSIX
 
-1. Open **Visual Studio Code**
-2. Open the **Extensions** panel:
-   - Keyboard: `Ctrl+Shift+X` (Windows/Linux) or `Cmd+Shift+X` (macOS)
-   - Menu: **View → Extensions**
-3. Search for **"ACoord"**
-4. Find the extension by publisher **wxia529**
-5. Click **Install**
+1. Download the `.vsix` from a [VS Code release](https://github.com/wxia529/acoord/releases/tag/v0.6.2).
+2. Open **Extensions → … → Install from VSIX…** and select the file.
+3. [Open a test structure](/guide/getting-started) to check the installation.
 
-### Verify Installation
-
-After installation:
-1. Open any structure file (`.cif`, `.xyz`, etc.)
-2. You should see the ACoord icon in the editor title bar
-3. Click it to open the structure in 3D view
-
-## Method 2: Install from VSIX
-
-If you want to install a specific version or test pre-release builds:
-
-### Steps
-
-1. Download the `.vsix` file from:
-   - [GitHub Releases](https://github.com/wxia529/acoord/releases)
-   - Or build from source (see below)
-2. In VS Code, open the **Extensions** panel
-3. Click the `...` (More Actions) button
-4. Select **Install from VSIX...**
-5. Navigate to and select the downloaded `.vsix` file
-6. Click **Install**
-
-## Method 3: Build from Source
-
-For development or latest features:
-
-### Prerequisites
-
-- Node.js 22 is recommended for local development
-- npm
-- Git
-
-### Steps
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/wxia529/acoord.git
-cd acoord
-
-# 2. Install workspace dependencies
-npm install
-
-# 3. Build all projects
-npm run build
-
-# 4. Package as VSIX (optional)
-npm run package
-
-# 5. Install the VSIX file
-# Follow Method 2 steps above
-```
-
-### Development Mode
-
-To test changes during development:
-
-```bash
-# Start watch mode
-npm run watch
-
-# Press F5 in VS Code to launch Extension Development Host
-# This opens a new VS Code window with the extension loaded
-```
-
-## System Requirements
-
-| Component | Requirement |
-|-----------|-------------|
-| VS Code | 1.90.0 or later |
-| Node.js | 22 recommended for building |
-| OS | Windows, macOS, or Linux |
-| GPU | Any GPU supporting WebGL (for 3D rendering) |
-
-## Uninstall
-
-To remove ACoord:
-
-1. Open **Extensions** panel in VS Code
-2. Find **ACoord**
-3. Click **Uninstall**
-4. Reload VS Code if prompted
+For a local build, see the [development guide](https://github.com/wxia529/acoord/blob/main/apps/vscode-acoord/DEVELOPMENT.md).
 
 ## Troubleshooting
 
-### Extension Not Appearing
+| Symptom | Check |
+|---|---|
+| No ACoord commands | Verify the extension is enabled and run `Developer: Reload Window`. |
+| A file opens as text | Check the [format list](/guide/file-formats), then run `ACoord: Open Structure Editor`. |
+| Empty 3D view | Check WebGL availability and graphics drivers. Look for errors in the Output panel. |
 
-- Ensure VS Code is version 1.90.0 or later
-- Check **File → Preferences → Settings → Extensions** to ensure extensions are enabled
-- Try reloading VS Code (`Ctrl+Shift+P` → **Developer: Reload Window**)
-
-### 3D View Not Rendering
-
-- Check that your browser/webview supports WebGL
-- Try disabling hardware acceleration in VS Code settings
-- Update your graphics drivers
-
-### File Not Opening
-
-- Ensure the file extension is supported
-- Try **Right-click → Reopen with → ACoord Structure Editor**
-- Check the Output panel for error messages
+To remove the extension, open **Extensions → ACoord → Uninstall**.

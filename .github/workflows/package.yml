@@ -18,18 +18,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: packages/acoord-python/pyproject.toml
       - working-directory: packages/acoord-python
         run: |
           python -m pip install build
           python -m build --wheel
           python -m pip install dist/*.whl
-          python -m unittest discover -s tests
-      - uses: actions/upload-artifact@v4
+          python -m pip check
+          acoord --list-presets
+      - name: Verify packaged styles and shaders
+        shell: python
+        run: |
+          from importlib.resources import files
+          from pathlib import Path
+          for source in Path("packages/acoord-python/src/acoord").iterdir():
+              if source.suffix in {".json", ".glsl", ".svg"}:
+                  assert files("acoord").joinpath(source.name).read_bytes() == source.read_bytes(), source
+      # Manual builds can run on branches that have not passed CI.
+      - if: github.event_name == 'workflow_dispatch'
+        working-directory: packages/acoord-python
+        run: python -m unittest discover -s tests
+      - uses: ./.github/actions/artifact
         with:
-          name: ACoord-Python-${{ github.sha }}
+          product: Python
           path: packages/acoord-python/dist/*.whl
-          retention-days: 14
-          if-no-files-found: error
 
   extension:
     if: inputs.target == 'vscode' || inputs.target == 'quick' || inputs.target == 'all'
@@ -45,15 +58,21 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/vscode-acoord/package.json').version")"
       - run: npm ci
       - run: npm --workspace acoord-3d run build
-      - run: npm --workspace acoord run test:unit
+      - if: github.event_name == 'workflow_dispatch'
+        run: npm --workspace acoord run test:unit
       - run: npx --no-install vsce package --no-dependencies
         working-directory: apps/vscode-acoord
-      - uses: actions/upload-artifact@v4
+      - name: Verify extension entry points in the VSIX
+        working-directory: apps/vscode-acoord
+        run: |
+          for file in package.json out/extension.js out/volumeWorker.js out/webview/{webview,volume}.js; do
+            unzip -tq ./*.vsix "extension/$file"
+          done
+      - uses: ./.github/actions/artifact
         with:
-          name: ACoord-VSIX-${{ github.sha }}
+          product: VSIX
           path: apps/vscode-acoord/*.vsix
-          retention-days: 14
-          if-no-files-found: error
+
   desktop:
     if: contains(fromJSON('["desktop","windows","linux","macos","all"]'), inputs.target)
     strategy:
@@ -86,6 +105,10 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm libfuse2t64
       - if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/acoord-desktop/src-tauri
+          cache-bin: false
       - run: npm ci
       - run: npm --workspace acoord-3d run build
       - run: mkdir assets
@@ -130,9 +153,7 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto -c -k --keepParent "$app" "$GITHUB_WORKSPACE/assets/ACoord-Desktop-$version-macOS-universal.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/artifact
         with:
-          name: ACoord-${{ runner.os }}-${{ github.sha }}
+          product: ${{ runner.os }}
           path: assets/*
-          retention-days: 14
-          if-no-files-found: error

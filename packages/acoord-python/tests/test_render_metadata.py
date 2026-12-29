@@ -1,25 +1,18 @@
 """Standalone measurements and opt-in array files, including CLI preflight."""
 
-import io
 import json
 import os
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
+from io_checks import assert_cli_error, run_cli
 from PIL import Image
 
 from acoord import Camera, RenderResult, iter_frames, load, render
-from acoord.cli import main
-
-
-def cli(*args):
-    with patch("sys.argv", ["acoord", *map(str, args)]), redirect_stdout(io.StringIO()):
-        main()
 
 
 class RenderMetadata(unittest.TestCase):
@@ -105,10 +98,8 @@ class RenderMetadata(unittest.TestCase):
             ("--save-metadata a.json --save-array depth_map b.npy --depth-map a.npy", "Duplicate"),
             ("--save-metadata a.json --save-array centers xy.npy --max-map-bytes 1", "max-map"),
         ):
-            stderr = io.StringIO()
-            with self.subTest(args=args), redirect_stderr(stderr), self.assertRaises(SystemExit):
-                cli(missing, *args.split())
-            self.assertIn(message, stderr.getvalue().splitlines()[-1])
+            with self.subTest(args=args):
+                assert_cli_error(self, message, missing, *args.split())
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_actual_camera_grid_origin_and_source_frame(self):
@@ -155,14 +146,13 @@ class RenderMetadata(unittest.TestCase):
         source.write_text("1\n\nHe 0 0 0\n")
         options = [source, "--size", 120, 80, "--ss", 1, "--save-metadata", self.path]
         with patch("acoord.renderer._pick_atoms", side_effect=AssertionError):
-            cli(*options, "--save-array", "centers", self.atom_file)
+            run_cli(*options, "--save-array", "centers", self.atom_file)
         self.assertEqual(np.load(self.atom_file).tolist(), [[60, 40]])
         self.assertEqual(json.loads(self.path.read_text())["map_nbytes"], 0)
         args = [*options, "--save-array", "visible_mask", self.atom_file, "--max-map-bytes"]
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            cli(*args, 120 * 80 * 4 - 1)
+        assert_cli_error(self, "bytes", *args, 120 * 80 * 4 - 1)
         png = self.folder / "out.png"
-        cli(*args, 120 * 80 * 4, "-o", png)
+        run_cli(*args, 120 * 80 * 4, "-o", png)
         self.assertTrue(png.exists())
         self.assertEqual(np.load(self.atom_file).tolist(), [True])
         self.assertEqual(json.loads(self.path.read_text())["map_nbytes"], 120 * 80 * 4)

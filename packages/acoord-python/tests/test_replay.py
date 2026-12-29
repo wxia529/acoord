@@ -1,10 +1,8 @@
 """Round-trip the actual projection, independently of scene defaults."""
 
-import io
 import json
 import os
 import unittest
-from contextlib import redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,11 +12,11 @@ import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from ase.io import write
+from io_checks import link_or_skip, run_cli
 from PIL import Image
 from render_checks import assert_same_render
 
 from acoord import Camera, Grid, load, read_grids, render, write_grid
-from acoord.cli import main
 
 
 class SceneFiles(unittest.TestCase):
@@ -104,7 +102,7 @@ class SceneFiles(unittest.TestCase):
                 if target == png:
                     png.write_bytes(b"existing output")
                 before = target.read_bytes()
-                self.path.hardlink_to(target)
+                link_or_skip(self.path, target)
                 with self.subTest(target=target), self.assertRaises(ValueError):
                     render(inputs, png, save_scene=self.path, **options)
                 self.assertEqual(target.read_bytes(), before)
@@ -170,20 +168,7 @@ class SceneFiles(unittest.TestCase):
         fitted = Camera.fit([source], size=(260, 212), axes=True, rotate=(25, 35, 15))
         camera = replace(fitted, offset=(4, -3))
         cam.write_text(json.dumps(camera.to_dict()))
-        argv = [
-            "acoord",
-            source,
-            "--load-camera",
-            cam,
-            "--ss",
-            1,
-            "--save-scene",
-            self.path,
-            "-o",
-            png,
-        ]
-        with patch("sys.argv", list(map(str, argv))), redirect_stdout(io.StringIO()):
-            main()
+        run_cli(source, "--load-camera", cam, "--ss", 1, "--save-scene", self.path, "-o", png)
         # The saved figure must not depend on the original structure or camera file.
         source.unlink()
         cam.unlink()

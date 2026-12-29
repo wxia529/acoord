@@ -163,18 +163,34 @@ class VideoTests(unittest.TestCase):
             encode_video(images, self.gif)
         self.assertEqual(list(self.root.iterdir()), [])
 
-    def test_encoder_pipe_failures_are_distinct_from_input_errors(self):
+    def test_encoder_failures_discard_partial_output(self):
         image = Image.new("RGB", (16, 16))
-        for operation in ("write", "close"):
-            with self.subTest(operation=operation), patch("acoord.video.subprocess.Popen") as start:
+        # Isolate each failure. A missing output or a nonzero exit would
+        # otherwise hide a dropped pipe error.
+        for failure in ("write", "close", "exit", "missing"):
+            with self.subTest(failure=failure), patch("acoord.video.subprocess.Popen") as start:
                 process = start.return_value
-                process.wait.return_value = 1
-                getattr(process.stdin, operation).side_effect = OSError(errno.EINVAL, "pipe")
-                with self.assertRaisesRegex(RuntimeError, "FFmpeg failed"):
-                    encode_video([image], self.mp4, ffmpeg=sys.executable)
+                code = 7 if failure == "exit" else 0
 
+                def finish(failure=failure, code=code):
+                    if failure != "missing":
+                        Path(start.call_args.args[0][-1]).write_bytes(b"partial")
+                    start.call_args.kwargs["stderr"].write(b"encoder diagnostic")
+                    return code
+
+                process.wait.side_effect = finish
+                if failure in ("write", "close"):
+                    getattr(process.stdin, failure).side_effect = OSError(errno.EINVAL, "pipe")
+                output = self.root / f"{failure}.mp4"
+                message = rf"FFmpeg failed \({code}\).*encoder diagnostic"
+                with self.assertRaisesRegex(RuntimeError, message):
+                    encode_video([image], output, ffmpeg=sys.executable)
+                self.assertFalse(output.exists())
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_input_failure_propagates_and_stops_encoder(self):
         def broken_source():
-            yield image
+            yield Image.new("RGB", (16, 16))
             raise BrokenPipeError("upstream")
 
         with patch("acoord.video.subprocess.Popen") as start:
@@ -186,13 +202,6 @@ class VideoTests(unittest.TestCase):
             process.kill.assert_called_once()
             process.wait.assert_called_once()
             process.stdin.close.assert_called_once()
-        self.assertEqual(list(self.root.iterdir()), [])
-
-    def test_failed_encoder(self):
-        # The Python interpreter rejects the FFmpeg flags and exits immediately.
-        images = [Image.new("RGB", (150, 100))] * 10
-        with self.assertRaisesRegex(RuntimeError, "FFmpeg failed"):
-            encode_video(images, self.mp4, ffmpeg=sys.executable)
         self.assertEqual(list(self.root.iterdir()), [])
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs FFmpeg")

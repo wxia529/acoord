@@ -10,7 +10,7 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 
-from acoord import FrameInfo, iter_frames, load, render, render_frames, render_many
+from acoord import FrameInfo, iter_frames, load, render, render_many
 
 
 def moving_atoms():
@@ -62,14 +62,3 @@ class FrameMetadata(unittest.TestCase):
         self.assertEqual(last.frame, FrameInfo(5, 1250, 52.5, "fs"))
         self.assertTrue(last.clipped)
         self.assertIsNone(render(Atoms("He"), **opts).frame)
-
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
-    def test_overwrite_never_replaces_the_trajectory(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "motion.extxyz"
-            write(path, moving_atoms())
-            original = path.read_bytes()
-            os.link(path, Path(tmp) / "frame_0000.png")
-            with self.assertRaisesRegex(ValueError, "separate"):
-                render_frames(path, tmp, size=(80, 80), ss=1, overwrite=True)
-            self.assertEqual(original, path.read_bytes())
