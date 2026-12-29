@@ -68,6 +68,10 @@ On dev, CI combines the checks for all changed files. Only successful pushes bui
 
 The VS Code and Python READMEs affect their respective artifacts. Python tests, examples and style generator changes run checks without rebuilding the wheel. Unknown paths or missing diff bases select all checks and both previews. Use `python -B -m unittest discover -s .github/scripts` to test change selection and release verification offline.
 
+For routine Python changes on dev, Windows and macOS install the `iso` extra and run the [platform smoke tests](.github/scripts/render_ci.py). They exercise real OpenGL shaders, structure and surface colors, transparency, fog, perspective, depth and picking, camera replay and Unicode export paths. A skipped smoke test fails the job. Linux runs full discovery with `iso,grids` and checks EGL and X11. CI changes that trigger full validation, manual CI runs and integrations into main run full discovery on all three platforms.
+
+To reproduce a rendering check with an installed package, run `python ../../.github/scripts/render_ci.py smoke` or `python ../../.github/scripts/render_ci.py full` from `packages/acoord-python`. The driver reports stage timings and up to ten slowest tests in the console or GitHub job summary. Timings are diagnostic only. Keep tests at `ss=1` with axes off unless sampling, framing or image quality matters. The separate Rendering benchmarks workflow measures throughput and memory.
+
 CI builds the site once when site inputs change. Main deploys that same artifact after the checks pass. To rebuild manually, run CI on main and enable **Deploy the checked site**. Leave it off to run all checks without deploying.
 
 ### Manual builds

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 import numpy as np
+from ase import Atoms
 from PIL import Image
 
 from acoord import Grid, render
@@ -64,11 +65,11 @@ def samples():
 @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL and VTK")
 class ImageRegression(unittest.TestCase):
     def test_rgb_background(self):
-        from acoord import load
-        scene = load(ROOT.parent / "examples/1527821.cif")
+        scene = Atoms("He")
         for color, expected in [("#343B47", (52, 59, 71)), ("black", (0, 0, 0))]:
-            image = render(scene, size=(128, 128), cell=False, background=color)
+            image = render(scene, size=(64, 64), ss=1, axes=False, background=color)
             self.assertEqual(image.getpixel((0, 0)), expected)
+            self.assertNotEqual(image.getpixel((32, 32)), expected)
         with self.assertRaises(ValueError):
             render(scene, background="#11223344")
 

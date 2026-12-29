@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from ase import Atoms
 from PIL import Image, ImageChops
 from render_checks import assert_render_changed, assert_same_render
 
@@ -29,14 +30,16 @@ class Axes(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "needs OpenGL")
     def test_shared_axes_and_independent_cell(self):
-        scene = load(CIF).configure(size=(464, 362))
+        # Leave the compass corner clear for all three cell styles.
+        crystal = Atoms("He", positions=[[2, 4, 2]], cell=[4, 8, 4], pbc=True)
+        scene = load(crystal).configure(size=(464, 362), ss=1)
         corner = (0, 262, 100, 362)
         reference = None
         hidden = {}
         for preset in list_presets():
             for cell in ((True, False) if preset == "acoord" else (True,)):
                 with self.subTest(preset=preset, cell=cell):
-                    opts = {"preset": preset, "cell": cell, "ss": 2 if preset == "acoord" else 1}
+                    opts = {"preset": preset, "cell": cell}
                     default = render(scene, **opts)
                     assert_same_render(default, render(scene, axes=True, **opts))
                     bare = render(scene, axes=False, **opts)

@@ -125,11 +125,13 @@ class AnnotationImages(unittest.TestCase):
         self.assertEqual(np.count_nonzero(ink[rows[-1]]), 125)
 
     def test_only_requested_image_is_annotated(self):
-        result = render(load(CIF), size=(640, 640), ss=1, return_result=True)
-        image = annotate(result, labels=[((51, (0, -1, 0)), "N", (75, 0))])
+        scene = load(Atoms("N", positions=[[2, 4, 2]], cell=[5] * 3, pbc=True))
+        scene.add_image(0, (0, -1, 0))
+        result = render(scene, size=(320, 320), ss=1, axes=False, return_result=True)
+        image = annotate(result, labels=[((0, (0, -1, 0)), "N", (50, 0))])
         changed = np.any(np.asarray(result.image) != np.asarray(image), axis=2)
-        self.assertFalse(changed[:320].any())
-        self.assertTrue(changed[320:].any())
+        self.assertFalse(changed[:160].any())
+        self.assertTrue(changed[160:].any())
 
     def test_disabled_offscreen_and_errors(self):
         scene = load(molecule("H2O")).style(site=1, visible=False)

@@ -44,7 +44,7 @@ class LayerRendering(unittest.TestCase):
         hidden = pair().style(visible=False)
         leading = pair().style(color="#2266bb")
         trailing = pair().style(color="#dd2288")
-        opts = {"size": (151, 120), "ss": 2, "transparent": True}
+        opts = {"size": (151, 120), "ss": 1, "transparent": True}
         expected = render(leading, **opts)
         for scenes in ([hidden, leading], [leading, hidden], [leading, trailing]):
             assert_same_render(render_layers(scenes, **opts), expected)

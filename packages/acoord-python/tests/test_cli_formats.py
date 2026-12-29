@@ -78,6 +78,8 @@ class ImageFormatsCLI(unittest.TestCase):
             "--size",
             112,
             80,
+            "--ss",
+            1,
             "--transparent",
             "--dpi",
             304.5,
@@ -97,7 +99,7 @@ class ImageFormatsCLI(unittest.TestCase):
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_frame_output(self):
         frames = self.folder / "frames"
-        args = [self.source, "--frames", frames, "--dpi", 150, "--size", 92, 72]
+        args = [self.source, "--frames", frames, "--dpi", 150, "--size", 92, 72, "--ss", 1]
         run_cli(*args, "--frame-format", "TIF")
         run_cli(*args, "--frame-format", "pdf")
         with Image.open(frames / "frame_0000.tif") as image:

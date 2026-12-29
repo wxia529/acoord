@@ -111,7 +111,7 @@ class AppearanceTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires GL")
     def test_preset_parity_and_custom_render(self):
         scene = load(CIF)
-        opts = {"size": (180, 160), "ss": 1, "rotate": (20, 30, 0)}
+        opts = {"size": (180, 160), "ss": 1, "axes": False, "rotate": (20, 30, 0)}
         for name in list_presets():
             with self.subTest(preset=name):
                 assert_same_render(
@@ -124,6 +124,7 @@ class AppearanceTests(unittest.TestCase):
         s.bonds.visible = False
         s.override(bond=1, color="#ffffff", radius=0.23)
         s.lighting.direction = [1, 0, 1]
+        opts.update(axes=True, size=(420, 320))
         self.assertEqual(render(scene, appearance=s, **opts).getpixel((0, 0)), (8, 8, 8))
         self.assertIsNone(scene.appearance_doc)
 

@@ -70,7 +70,7 @@ class LowDimensionalViews(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_cell_axes_depth_and_replay(self):
-        options = {"size": (256, 192), "ss": 2, "transparent": True, "return_result": True}
+        options = {"size": (256, 192), "ss": 1, "transparent": True, "return_result": True}
         with TemporaryDirectory() as directory, np.errstate(invalid="raise", divide="raise"):
             path = Path(directory) / "replay.json"
             for rows in ((2,), (0, 2)):
