@@ -3,7 +3,7 @@
 import numpy as np
 
 
-def contours(field, iso, unit, potential=None, limit=None, sign="both", colors=None):
+def contours(field, iso, unit, potential=None, limit=None, sign="both", colors=None, *, signed=False):
     if unit not in ("bohr", "angstrom") or not np.isfinite(iso) or iso <= 0:
         raise ValueError("Expected positive iso and unit bohr or angstrom")
     try:
@@ -60,7 +60,8 @@ def contours(field, iso, unit, potential=None, limit=None, sign="both", colors=N
             if not np.isfinite(t).all():
                 raise ValueError("Potential does not cover surface")
             color = np.column_stack((1 + t.clip(max=0), 1 - abs(t), 1 - t.clip(0)))
-        meshes.append((pos, normal, ids, color))
+        mesh_data = (pos, normal, ids, color)
+        meshes.append((label, mesh_data) if signed else mesh_data)
     if not meshes:
         raise ValueError("No contours at this threshold. Check iso and unit.")
     return meshes

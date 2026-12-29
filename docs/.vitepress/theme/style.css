@@ -37,3 +37,56 @@
 .VPDoc table {
   font-size: 14px;
 }
+
+/* Keep each example readable as plain Markdown on GitHub too. */
+.vp-doc:has(.figure-gallery) summary {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dark .vp-doc:has(.figure-gallery) summary {
+  color: var(--vp-c-brand-3);
+}
+
+.figure-gallery article {
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc .figure-gallery h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.figure-gallery img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+@media (min-width: 680px) {
+  .figure-gallery article {
+    display: grid;
+    grid-template-columns: 48% minmax(0, 1fr);
+    grid-template-rows: auto auto 40px auto;
+    column-gap: 4%;
+  }
+
+  .figure-gallery article > p:first-of-type {
+    grid-area: 1 / 1 / 4 / 2;
+    margin: 0;
+  }
+
+  /* The toggle stays beside the preview, with the code spanning both columns. */
+  .figure-gallery article > details {
+    grid-area: 3 / 1 / 5 / -1;
+  }
+
+  .figure-gallery article summary {
+    margin-left: 52%;
+    min-height: 40px;
+  }
+}

@@ -16,5 +16,6 @@
 
 ## Create figures
 
+- [Explore the gallery and reproduce each figure in Python](/gallery/)
 - [Share VESTA settings across clients](/vesta)
 - [Render an ASE structure and diagnose OpenGL](/python)

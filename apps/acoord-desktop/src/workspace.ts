@@ -8,6 +8,9 @@ import { confirmDiscard } from './files.js';
 import type { DisplaySettings } from './Display.js';
 
 export interface Tab {
+  field?: import('acoord-core/io/fileSession.js').FieldInput[];
+  frames?: import('./parseFile.js').Playback;
+  frame?: number;
   revision: number;
   display?: DisplaySettings;
   id: string;
@@ -50,7 +53,7 @@ interface Workspace {
   report(error: unknown): void;
   setNotice(message: string): void;
   resolveSnapshot(entry: RecoveryEntry, restore: boolean): void;
-  open(snapshot: Snapshot): void;
+  open(snapshot: Snapshot, extra?:Pick<Tab,'field'|'frames'>): void;
   close(item: Tab): Promise<void>;
   activate(id: string): void;
   commit(snapshot: Snapshot, selected: string | null, create: boolean, fit: boolean): void;
@@ -78,6 +81,7 @@ export function useWorkspace(t: (s: string) => string): Workspace {
   const anyDirty = tabs.some(modified);
   const currentTabs = useRef(tabs);
   currentTabs.current = tabs;
+  useEffect(()=>()=>{for(const item of currentTabs.current)item.frames?.dispose();},[]);
 
   const patchTab = (id:string, fields:Partial<Tab>, revision?:number):void => {
     setTabs(items => items.map(item => {
@@ -103,13 +107,14 @@ export function useWorkspace(t: (s: string) => string): Workspace {
     setTabs(items => [...items, next]);
     activate(next.id);
   };
-  const open = (snapshot: Snapshot): void => add(makeTab(snapshot, snapshot.structure));
+  const open:Workspace['open'] = (snapshot,extra) => add({...makeTab(snapshot,snapshot.structure),...extra});
   const close = async (item: Tab): Promise<void> => {
     if (item === home) return;
     try {
       if (modified(item) && !await confirmDiscard()) return;
       if (!currentTabs.current.includes(item)) return;
       item.recovery.clear();
+      item.frames?.dispose();
       const list = currentTabs.current;
       const index = list.indexOf(item);
       setTabs(list.filter(value => value.id !== item.id));

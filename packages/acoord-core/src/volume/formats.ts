@@ -1,3 +1,4 @@
+import { cubeHeader } from '../io/fileSession.js';
 import { ELEMENT_DATA } from '../utils/elementData.js';
 import { BOHR_TO_ANGSTROM } from '../utils/constants.js';
 import type { VolumeData, Vec3 } from './types.js';
@@ -353,7 +354,7 @@ export function parseVolume(text: string | Uint8Array, filename: string): Volume
   )?.[1];
   let data: VolumeData;
   try {
-    if (/\.CUB[E]?$/.test(file)) data = cube(new Rows(input));
+    if (/\.CUB[E]?$/.test(file) || cubeHeader(source)) data = cube(new Rows(input));
     else if (/\.XSF$/.test(file) || /^(?:BEGIN_)?DATAGRID_3D/im.test(source)) {
       data = xsf(new Rows(input, true));
     } else if (/\.DX$/.test(file) || /class gridpositions counts/i.test(source)) data = dx(new Rows(input));

@@ -1,3 +1,4 @@
+import { fieldName, isField } from 'acoord-core/io/fileSession.js';
 import { registerVolume } from './commands/volume.js';
 /**
  * ACoord - Atomic Coordinates
@@ -253,22 +254,36 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(
       'acoord.openStructureEditor',
-      async (fileUri?: vscode.Uri) => {
-        if (!fileUri && vscode.window.activeTextEditor) {
-          fileUri = vscode.window.activeTextEditor.document.uri;
-        }
-
-        if (!fileUri) {
+      async (fileUri?: vscode.Uri, selection?: vscode.Uri[]) => {
+        const current = vscode.window.activeTextEditor?.document;
+        const uri = fileUri ?? current?.uri;
+        if (!uri) {
           vscode.window.showErrorMessage('No structure file open');
           return;
         }
-
-        await vscode.commands.executeCommand(
-          'vscode.openWith',
-          fileUri,
-          'acoord.structureEditor',
-          vscode.ViewColumn.Beside
-        );
+        const files = selection?.length ? selection : [uri];
+        const grids: vscode.Uri[] = [];
+        for (const file of files) {
+          const name = file.path.split('/').pop() ?? '';
+          try {
+            const text = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === file.toString());
+            const grid = fieldName(name) || (text
+              ? isField(name, new TextEncoder().encode(text.getText(new vscode.Range(0, 0, 4096, 0))))
+              : (await vscode.workspace.fs.stat(file)).size < 32 * 1024 * 1024 &&
+                isField(name, await vscode.workspace.fs.readFile(file)));
+            if (grid) {
+              grids.push(file);
+            } else {
+              await vscode.commands.executeCommand('vscode.openWith', file, 'acoord.structureEditor',
+                { viewColumn: vscode.ViewColumn.Beside, preview: false });
+            }
+          } catch (error) {
+            void vscode.window.showErrorMessage(name + ' · ' + String(error));
+          }
+        }
+        if (grids.length) {
+          await vscode.commands.executeCommand('acoord.volume', grids[0], grids);
+        }
       }
     )
   );

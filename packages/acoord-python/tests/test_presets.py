@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from ase.data import chemical_symbols
+from ase.data import chemical_symbols, covalent_radii
 
 from acoord import list_presets, load, render
 from acoord.appearance import resolve
@@ -26,10 +26,12 @@ class Presets(unittest.TestCase):
                 (folder / name).write_text("invalid")
             with patch.dict(os.environ, HOME=home, VESTA_DIR=str(folder)):
                 scene = load(CIF)
-        self.assertEqual(scene.preset, "vesta")
+        self.assertEqual(scene.preset, "acoord")
+        self.assertEqual(list_presets(), ("acoord", "vesta", "jmol"))
         self.assertEqual(scene.counts, (24, 47, 107))
         self.assertEqual(len(scene.bonds), 144)
-        self.assertEqual(scene.material.gloss, 0.8)
+        self.assertEqual(scene.material.gloss, 0.35)
+        scene = scene.with_preset("vesta")
         np.testing.assert_array_equal(scene.colors[0], [0.9, 0.1, 0.0])
 
     def test_calibrated_material_and_legacy_snapshots(self):
@@ -59,8 +61,65 @@ class Presets(unittest.TestCase):
             self.assertTrue(((color >= 0) & (color <= 1)).all())
             self.assertTrue((radius > 0).all())
 
+    def test_jmol_only_changes_color(self):
+        vesta, jmol = get_preset("vesta"), get_preset("jmol")
+        symbols = chemical_symbols[1:]
+        self.assertIs(jmol.material, vesta.material)
+        self.assertIs(jmol.radii, vesta.radii)
+        np.testing.assert_array_equal(jmol.elements(symbols)[0], vesta.elements(symbols)[0])
+        np.testing.assert_array_equal(jmol.elements(symbols)[1], get_preset("acoord").elements(symbols)[1])
+        self.assertIsNone(jmol.spacefill(symbols))
+
+    def test_acoord_palettes(self):
+        symbols = chemical_symbols[1:]
+        reference = get_preset("vesta")
+        for name in ("scientific", "nature", "mineral"):
+            with self.subTest(name=name):
+                preset = get_preset(name)
+                self.assertEqual(set(preset.rgb8), set(symbols))
+                self.assertEqual(len(set(preset.rgb8.values())), 118)
+                radii, colors = preset.elements(symbols)
+                expected = [list(bytes.fromhex(preset.rgb8[e])) for e in symbols]
+                np.testing.assert_array_equal(colors, np.array(expected) / 255)
+                np.testing.assert_array_equal(radii, reference.elements(symbols)[0])
+                self.assertEqual(preset.material, reference.material)
+                scene = load(CIF, preset=name)
+                np.testing.assert_array_equal(scene.colors, preset.elements(scene.symbols)[1])
+
+    def test_acoord_radii_and_topology(self):
+        preset = get_preset("acoord")
+        self.assertEqual(set(preset.radii), set(chemical_symbols[1:]))
+        np.testing.assert_array_equal(preset.spacefill(chemical_symbols[1:]), covalent_radii[1:119])
+        r, _ = preset.elements("H C N O S Ti Fe Cu Mo Au".split())
+        self.assertEqual(preset.material.ball_scale, 1.0)
+        np.testing.assert_array_equal(
+            r, [.2288, .3608, .3476, .3432, .4444, .5236, .5104, .5280, .5412, .5632]
+        )
+        original = load(CIF, preset="vesta")
+        scene = original.with_preset("acoord")
+        self.assertIs(scene.bonds, original.bonds)
+        self.assertEqual(load(CIF, preset="acoord").bonds, original.bonds)
+        np.testing.assert_array_equal(resolve(scene, "ball-stick")[1], scene.radii)
+        np.testing.assert_allclose(resolve(scene, "spacefill")[1], scene.spacefill_radii)
+        self.assertIsNone(scene.with_preset("vesta").spacefill_radii)
+        scene.add_image(0, (4,0,0))
+        self.assertEqual(scene.spacefill_radii[-1], scene.spacefill_radii[0])
+        scene.style(index=0, style="spacefill", scale=.5)
+        self.assertEqual(resolve(scene, "ball-stick")[1][0], scene.spacefill_radii[0]*.5)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scene.json"
+            scene.save(path)
+            saved = load(path)
+            for mode in ("ball-stick", "spacefill"):
+                np.testing.assert_array_equal(resolve(saved, mode)[1], resolve(scene, mode)[1])
+            doc = json.loads(path.read_text())
+            doc["spacefill_radii"][0] = -1
+            path.write_text(json.dumps(doc))
+            with self.assertRaises(ValueError):
+                load(path)
+
     def test_switch_keeps_topology_and_local_rules(self):
-        s = load(CIF).style(index=0, color="#ff0000", radius=0.7)
+        s = load(CIF, preset="vesta").style(index=0, color="#ff0000", radius=0.7)
         t = s.with_preset("jmol")
         self.assertEqual(s.preset, "vesta")
         self.assertEqual(t.preset, "jmol")

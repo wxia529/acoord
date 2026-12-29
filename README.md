@@ -2,7 +2,18 @@
 
 # ACoord
 
-ACoord is an open-source workspace for atomistic modeling, simulation data analysis and scientific visualization. Prepare a starting structure, inspect the results of a calculation and produce comparable figures or numerical profiles.
+ACoord is an open-source toolkit for atomistic modeling, simulation data analysis and scientific visualization on Desktop, in VS Code and with Python.
+
+<p align="center">
+  <a href="docs/gallery/index.md#carbon-nanotube"><img src="docs/gallery/nanotube.webp" width="36%" alt="Perspective view of an open carbon nanotube with orange rims" /></a>
+  <a href="docs/gallery/index.md#rutile"><img src="docs/gallery/rutile.webp" width="30%" alt="Rutile TiO₂ crystal and unit cell" /></a>
+  <a href="docs/gallery/index.md#benzene"><img src="docs/gallery/benzene.webp" width="30%" alt="Benzene with signed isosurfaces of a model π field" /></a>
+</p>
+
+<p align="center">
+  Carbon nanotube · Rutile TiO₂ · Benzene π model<br>
+  <strong><a href="docs/gallery/index.md">View the full gallery and Python examples →</a></strong>
+</p>
 
 | I want to… | Start here |
 |---|---|
@@ -20,7 +31,7 @@ Desktop and VS Code share [structure parsers](packages/acoord-core/README.md) an
 Install the published package in a Python 3.10+ virtual environment.
 
 ```bash
-python -m pip install acoord==0.2.2
+python -m pip install acoord==0.3.0
 python -m acoord --list-presets
 ```
 
@@ -334,8 +345,8 @@ Push a stable tag matching the corresponding package version to run its workflow
 
 | Tag example | Output |
 |---|---|
-| `v0.6.1` | VS Code extension packaged as a VSIX on GitHub Releases. Marketplace publication is separate. |
-| `desktop-v0.2.0` | Windows x64 portable ZIP and NSIS installer, Linux x86_64 AppImage, DEB and RPM, and a universal macOS ZIP. CI verifies both Intel and Apple Silicon slices. The build uses an ad hoc signature and has no Apple notarization. |
-| `python-v0.2.2` | Python wheel and source distribution published through TestPyPI and PyPI. |
+| `v0.6.2` | VS Code extension packaged as a VSIX on GitHub Releases. Marketplace publication is separate. |
+| `desktop-v0.3.0` | Windows x64 portable ZIP and NSIS installer, Linux x86_64 AppImage, DEB and RPM, and a universal macOS ZIP. CI verifies both Intel and Apple Silicon slices. The build uses an ad hoc signature and has no Apple notarization. |
+| `python-v0.3.0` | Python wheel and source distribution published through TestPyPI and PyPI. |
 
 The [product website](https://wxia529.github.io/acoord/) and [documentation](https://wxia529.github.io/acoord/overview.html) deploy together on updates to main. Preview both with `npm run docs:dev`.

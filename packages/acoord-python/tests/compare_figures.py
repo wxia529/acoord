@@ -19,14 +19,14 @@ def compare(folder, reference=None):
         if name == "custom":
             scene = load_figure(cif, examples / "yvo4.acoord-style.json")
         else:
-            scene = load(cif).configure(style=name)
-        image = render(scene, size=(1440, 1440), ss=3)
+            scene = load(cif, preset="vesta").configure(style=name)
+        image = render(scene, size=(1440, 1440), ss=3, axes=False)
         image.save(folder / f"python-{name}.png")
         expected = np.asarray(image, dtype=np.int16)
         if reference:
             original = np.asarray(Image.open(reference / f"{name}.png").convert("RGB"), dtype=np.int16)
             # The article was published with the original fixed-light material.
-            legacy = render(replace(scene, material=Material()), size=(1440, 1440), ss=3)
+            legacy = render(replace(scene, material=Material()), size=(1440, 1440), ss=3, axes=False)
             error = np.abs(original - np.asarray(legacy, dtype=np.int16)).mean()
             print(name, "Legacy vs original mean error", error)
             if error > 0.1:

@@ -22,13 +22,21 @@ const options: WireVolumeOptions = {
 };
 const charge = 'H\n1\n2 0 0\n0 2 0\n0 0 2\nH\n1\nDirect\n0 0 0\n\n2 2 2\n-8 8 8 8 8 -8 -8 -8\n';
 function open(session: VolumeSession, second = false, name = 'CHGCAR', source = charge) {
-  return session.handle({ command: 'openGrid', second, name, data: new TextEncoder().encode(source).buffer });
+  return session.handle({
+    command: 'openGrid',
+    second,
+    name,
+    data: new TextEncoder().encode(source).buffer,
+  });
 }
 describe('Volume panel dispatch', () => {
   it('preserves the last valid grid across invalid input, supports signed meshes, mapping and plots', () => {
     const session = new VolumeSession();
     const draw = (changes: Partial<WireVolumeOptions> = {}) =>
-      session.handle({ command: 'drawGrid', options: { ...options, ...changes } });
+      session.handle({
+        command: 'drawGrid',
+        options: { ...options, ...changes },
+      });
     expect(draw().command).to.equal('gridError');
     expect(open(session).command).to.equal('gridReady');
     expect(open(session, false, 'bad.cube', 'malformed').command).to.equal('gridError');
@@ -48,6 +56,15 @@ describe('Volume panel dispatch', () => {
     ]);
     expect(draw({ view: 'slice' })).to.have.property('slice');
     expect(draw({ view: 'volume' })).to.have.property('volume');
+    const invalid = {
+      repeats: [0, 0, 0] as [number, number, number],
+      levels: [NaN],
+    };
+    expect(draw({ ...invalid, view: 'average' })).to.have.property('average');
+    expect(draw({ view: 'average', window: 0 }).command).to.equal('gridError');
+    expect(draw({ view: 'volume', repeats: invalid.repeats })).to.have.property('volume');
+    expect(draw({ view: 'slice', repeats: invalid.repeats })).to.have.property('slice');
+    expect(draw({ positive: false, negative: false }).command).to.equal('gridError');
     expect(draw({ levels: [NaN] }).command).to.equal('gridError');
     expect(draw({ repeats: [1, 1, 50] }).command).to.equal('gridError');
     expect(draw({ bohr: true, levels: [0.5 * 0.529177210903 ** 3] })).to.deep.equal(mesh);

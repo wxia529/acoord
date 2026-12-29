@@ -1,8 +1,8 @@
 """Grid interchange. Array indices follow the rows of the step matrix."""
 
-from pathlib import Path
 import math
 import re
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 import numpy as np
@@ -126,6 +126,8 @@ def read_grids(path, *, format=None, dataset=None):
     """Read named channels from a local volumetric file."""
     path = Path(path)
     fmt = (format or path.suffix[1:]).lower()
+    if dataset is not None and fmt not in ("nc", "h5", "hdf5", "vasp_h5"):
+        raise ValueError("dataset requires an NC or HDF5 grid")
     if fmt == "filplot":
         fmt = "pp"
     if fmt in ("qe", "pp", "rho", "siesta"):

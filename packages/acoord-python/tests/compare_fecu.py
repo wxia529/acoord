@@ -10,7 +10,7 @@ from acoord import load, render
 
 
 def compare(folder, output):
-    scene = load(folder / "CONTCAR")
+    scene = load(folder / "CONTCAR", preset="vesta")
     assert scene.counts == (64, 64, 68) and len(scene.bonds) == 76
     for style, suffix, tolerance in (("ball-stick", "", 5), ("spacefill", "-f", 2)):
         reference = Image.open(folder / f"FeCu{suffix}.png").convert("RGB")

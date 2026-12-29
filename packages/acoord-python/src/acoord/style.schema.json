@@ -1,0 +1,2825 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "atoms.colors": {
+      "anyOf": [
+        {
+          "enum": [
+            "jmol",
+            "vesta",
+            "scientific",
+            "nature",
+            "mineral"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "H",
+                  "He",
+                  "Li",
+                  "Be",
+                  "B",
+                  "C",
+                  "N",
+                  "O",
+                  "F",
+                  "Ne",
+                  "Na",
+                  "Mg",
+                  "Al",
+                  "Si",
+                  "P",
+                  "S",
+                  "Cl",
+                  "Ar",
+                  "K",
+                  "Ca",
+                  "Sc",
+                  "Ti",
+                  "V",
+                  "Cr",
+                  "Mn",
+                  "Fe",
+                  "Co",
+                  "Ni",
+                  "Cu",
+                  "Zn",
+                  "Ga",
+                  "Ge",
+                  "As",
+                  "Se",
+                  "Br",
+                  "Kr",
+                  "Rb",
+                  "Sr",
+                  "Y",
+                  "Zr",
+                  "Nb",
+                  "Mo",
+                  "Tc",
+                  "Ru",
+                  "Rh",
+                  "Pd",
+                  "Ag",
+                  "Cd",
+                  "In",
+                  "Sn",
+                  "Sb",
+                  "Te",
+                  "I",
+                  "Xe",
+                  "Cs",
+                  "Ba",
+                  "La",
+                  "Ce",
+                  "Pr",
+                  "Nd",
+                  "Pm",
+                  "Sm",
+                  "Eu",
+                  "Gd",
+                  "Tb",
+                  "Dy",
+                  "Ho",
+                  "Er",
+                  "Tm",
+                  "Yb",
+                  "Lu",
+                  "Hf",
+                  "Ta",
+                  "W",
+                  "Re",
+                  "Os",
+                  "Ir",
+                  "Pt",
+                  "Au",
+                  "Hg",
+                  "Tl",
+                  "Pb",
+                  "Bi",
+                  "Po",
+                  "At",
+                  "Rn",
+                  "Fr",
+                  "Ra",
+                  "Ac",
+                  "Th",
+                  "Pa",
+                  "U",
+                  "Np",
+                  "Pu",
+                  "Am",
+                  "Cm",
+                  "Bk",
+                  "Cf",
+                  "Es",
+                  "Fm",
+                  "Md",
+                  "No",
+                  "Lr",
+                  "Rf",
+                  "Db",
+                  "Sg",
+                  "Bh",
+                  "Hs",
+                  "Mt",
+                  "Ds",
+                  "Rg",
+                  "Cn",
+                  "Nh",
+                  "Fl",
+                  "Mc",
+                  "Lv",
+                  "Ts",
+                  "Og"
+                ]
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[a-fA-F0-9]{6}$"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                ]
+              }
+            },
+            "use": {
+              "enum": [
+                "jmol",
+                "vesta",
+                "scientific",
+                "nature",
+                "mineral"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "atoms.colors-full": {
+      "type": "object",
+      "properties": {
+        "elements": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "H",
+              "He",
+              "Li",
+              "Be",
+              "B",
+              "C",
+              "N",
+              "O",
+              "F",
+              "Ne",
+              "Na",
+              "Mg",
+              "Al",
+              "Si",
+              "P",
+              "S",
+              "Cl",
+              "Ar",
+              "K",
+              "Ca",
+              "Sc",
+              "Ti",
+              "V",
+              "Cr",
+              "Mn",
+              "Fe",
+              "Co",
+              "Ni",
+              "Cu",
+              "Zn",
+              "Ga",
+              "Ge",
+              "As",
+              "Se",
+              "Br",
+              "Kr",
+              "Rb",
+              "Sr",
+              "Y",
+              "Zr",
+              "Nb",
+              "Mo",
+              "Tc",
+              "Ru",
+              "Rh",
+              "Pd",
+              "Ag",
+              "Cd",
+              "In",
+              "Sn",
+              "Sb",
+              "Te",
+              "I",
+              "Xe",
+              "Cs",
+              "Ba",
+              "La",
+              "Ce",
+              "Pr",
+              "Nd",
+              "Pm",
+              "Sm",
+              "Eu",
+              "Gd",
+              "Tb",
+              "Dy",
+              "Ho",
+              "Er",
+              "Tm",
+              "Yb",
+              "Lu",
+              "Hf",
+              "Ta",
+              "W",
+              "Re",
+              "Os",
+              "Ir",
+              "Pt",
+              "Au",
+              "Hg",
+              "Tl",
+              "Pb",
+              "Bi",
+              "Po",
+              "At",
+              "Rn",
+              "Fr",
+              "Ra",
+              "Ac",
+              "Th",
+              "Pa",
+              "U",
+              "Np",
+              "Pu",
+              "Am",
+              "Cm",
+              "Bk",
+              "Cf",
+              "Es",
+              "Fm",
+              "Md",
+              "No",
+              "Lr",
+              "Rf",
+              "Db",
+              "Sg",
+              "Bh",
+              "Hs",
+              "Mt",
+              "Ds",
+              "Rg",
+              "Cn",
+              "Nh",
+              "Fl",
+              "Mc",
+              "Lv",
+              "Ts",
+              "Og"
+            ]
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[a-fA-F0-9]{6}$"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            ]
+          },
+          "required": [
+            "H",
+            "He",
+            "Li",
+            "Be",
+            "B",
+            "C",
+            "N",
+            "O",
+            "F",
+            "Ne",
+            "Na",
+            "Mg",
+            "Al",
+            "Si",
+            "P",
+            "S",
+            "Cl",
+            "Ar",
+            "K",
+            "Ca",
+            "Sc",
+            "Ti",
+            "V",
+            "Cr",
+            "Mn",
+            "Fe",
+            "Co",
+            "Ni",
+            "Cu",
+            "Zn",
+            "Ga",
+            "Ge",
+            "As",
+            "Se",
+            "Br",
+            "Kr",
+            "Rb",
+            "Sr",
+            "Y",
+            "Zr",
+            "Nb",
+            "Mo",
+            "Tc",
+            "Ru",
+            "Rh",
+            "Pd",
+            "Ag",
+            "Cd",
+            "In",
+            "Sn",
+            "Sb",
+            "Te",
+            "I",
+            "Xe",
+            "Cs",
+            "Ba",
+            "La",
+            "Ce",
+            "Pr",
+            "Nd",
+            "Pm",
+            "Sm",
+            "Eu",
+            "Gd",
+            "Tb",
+            "Dy",
+            "Ho",
+            "Er",
+            "Tm",
+            "Yb",
+            "Lu",
+            "Hf",
+            "Ta",
+            "W",
+            "Re",
+            "Os",
+            "Ir",
+            "Pt",
+            "Au",
+            "Hg",
+            "Tl",
+            "Pb",
+            "Bi",
+            "Po",
+            "At",
+            "Rn",
+            "Fr",
+            "Ra",
+            "Ac",
+            "Th",
+            "Pa",
+            "U",
+            "Np",
+            "Pu",
+            "Am",
+            "Cm",
+            "Bk",
+            "Cf",
+            "Es",
+            "Fm",
+            "Md",
+            "No",
+            "Lr",
+            "Rf",
+            "Db",
+            "Sg",
+            "Bh",
+            "Hs",
+            "Mt",
+            "Ds",
+            "Rg",
+            "Cn",
+            "Nh",
+            "Fl",
+            "Mc",
+            "Lv",
+            "Ts",
+            "Og"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "elements"
+      ]
+    },
+    "atoms.radii": {
+      "anyOf": [
+        {
+          "enum": [
+            "acoord",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "H",
+                  "He",
+                  "Li",
+                  "Be",
+                  "B",
+                  "C",
+                  "N",
+                  "O",
+                  "F",
+                  "Ne",
+                  "Na",
+                  "Mg",
+                  "Al",
+                  "Si",
+                  "P",
+                  "S",
+                  "Cl",
+                  "Ar",
+                  "K",
+                  "Ca",
+                  "Sc",
+                  "Ti",
+                  "V",
+                  "Cr",
+                  "Mn",
+                  "Fe",
+                  "Co",
+                  "Ni",
+                  "Cu",
+                  "Zn",
+                  "Ga",
+                  "Ge",
+                  "As",
+                  "Se",
+                  "Br",
+                  "Kr",
+                  "Rb",
+                  "Sr",
+                  "Y",
+                  "Zr",
+                  "Nb",
+                  "Mo",
+                  "Tc",
+                  "Ru",
+                  "Rh",
+                  "Pd",
+                  "Ag",
+                  "Cd",
+                  "In",
+                  "Sn",
+                  "Sb",
+                  "Te",
+                  "I",
+                  "Xe",
+                  "Cs",
+                  "Ba",
+                  "La",
+                  "Ce",
+                  "Pr",
+                  "Nd",
+                  "Pm",
+                  "Sm",
+                  "Eu",
+                  "Gd",
+                  "Tb",
+                  "Dy",
+                  "Ho",
+                  "Er",
+                  "Tm",
+                  "Yb",
+                  "Lu",
+                  "Hf",
+                  "Ta",
+                  "W",
+                  "Re",
+                  "Os",
+                  "Ir",
+                  "Pt",
+                  "Au",
+                  "Hg",
+                  "Tl",
+                  "Pb",
+                  "Bi",
+                  "Po",
+                  "At",
+                  "Rn",
+                  "Fr",
+                  "Ra",
+                  "Ac",
+                  "Th",
+                  "Pa",
+                  "U",
+                  "Np",
+                  "Pu",
+                  "Am",
+                  "Cm",
+                  "Bk",
+                  "Cf",
+                  "Es",
+                  "Fm",
+                  "Md",
+                  "No",
+                  "Lr",
+                  "Rf",
+                  "Db",
+                  "Sg",
+                  "Bh",
+                  "Hs",
+                  "Mt",
+                  "Ds",
+                  "Rg",
+                  "Cn",
+                  "Nh",
+                  "Fl",
+                  "Mc",
+                  "Lv",
+                  "Ts",
+                  "Og"
+                ]
+              },
+              "additionalProperties": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "use": {
+              "enum": [
+                "acoord",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "atoms.radii-full": {
+      "type": "object",
+      "properties": {
+        "elements": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "H",
+              "He",
+              "Li",
+              "Be",
+              "B",
+              "C",
+              "N",
+              "O",
+              "F",
+              "Ne",
+              "Na",
+              "Mg",
+              "Al",
+              "Si",
+              "P",
+              "S",
+              "Cl",
+              "Ar",
+              "K",
+              "Ca",
+              "Sc",
+              "Ti",
+              "V",
+              "Cr",
+              "Mn",
+              "Fe",
+              "Co",
+              "Ni",
+              "Cu",
+              "Zn",
+              "Ga",
+              "Ge",
+              "As",
+              "Se",
+              "Br",
+              "Kr",
+              "Rb",
+              "Sr",
+              "Y",
+              "Zr",
+              "Nb",
+              "Mo",
+              "Tc",
+              "Ru",
+              "Rh",
+              "Pd",
+              "Ag",
+              "Cd",
+              "In",
+              "Sn",
+              "Sb",
+              "Te",
+              "I",
+              "Xe",
+              "Cs",
+              "Ba",
+              "La",
+              "Ce",
+              "Pr",
+              "Nd",
+              "Pm",
+              "Sm",
+              "Eu",
+              "Gd",
+              "Tb",
+              "Dy",
+              "Ho",
+              "Er",
+              "Tm",
+              "Yb",
+              "Lu",
+              "Hf",
+              "Ta",
+              "W",
+              "Re",
+              "Os",
+              "Ir",
+              "Pt",
+              "Au",
+              "Hg",
+              "Tl",
+              "Pb",
+              "Bi",
+              "Po",
+              "At",
+              "Rn",
+              "Fr",
+              "Ra",
+              "Ac",
+              "Th",
+              "Pa",
+              "U",
+              "Np",
+              "Pu",
+              "Am",
+              "Cm",
+              "Bk",
+              "Cf",
+              "Es",
+              "Fm",
+              "Md",
+              "No",
+              "Lr",
+              "Rf",
+              "Db",
+              "Sg",
+              "Bh",
+              "Hs",
+              "Mt",
+              "Ds",
+              "Rg",
+              "Cn",
+              "Nh",
+              "Fl",
+              "Mc",
+              "Lv",
+              "Ts",
+              "Og"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "required": [
+            "H",
+            "He",
+            "Li",
+            "Be",
+            "B",
+            "C",
+            "N",
+            "O",
+            "F",
+            "Ne",
+            "Na",
+            "Mg",
+            "Al",
+            "Si",
+            "P",
+            "S",
+            "Cl",
+            "Ar",
+            "K",
+            "Ca",
+            "Sc",
+            "Ti",
+            "V",
+            "Cr",
+            "Mn",
+            "Fe",
+            "Co",
+            "Ni",
+            "Cu",
+            "Zn",
+            "Ga",
+            "Ge",
+            "As",
+            "Se",
+            "Br",
+            "Kr",
+            "Rb",
+            "Sr",
+            "Y",
+            "Zr",
+            "Nb",
+            "Mo",
+            "Tc",
+            "Ru",
+            "Rh",
+            "Pd",
+            "Ag",
+            "Cd",
+            "In",
+            "Sn",
+            "Sb",
+            "Te",
+            "I",
+            "Xe",
+            "Cs",
+            "Ba",
+            "La",
+            "Ce",
+            "Pr",
+            "Nd",
+            "Pm",
+            "Sm",
+            "Eu",
+            "Gd",
+            "Tb",
+            "Dy",
+            "Ho",
+            "Er",
+            "Tm",
+            "Yb",
+            "Lu",
+            "Hf",
+            "Ta",
+            "W",
+            "Re",
+            "Os",
+            "Ir",
+            "Pt",
+            "Au",
+            "Hg",
+            "Tl",
+            "Pb",
+            "Bi",
+            "Po",
+            "At",
+            "Rn",
+            "Fr",
+            "Ra",
+            "Ac",
+            "Th",
+            "Pa",
+            "U",
+            "Np",
+            "Pu",
+            "Am",
+            "Cm",
+            "Bk",
+            "Cf",
+            "Es",
+            "Fm",
+            "Md",
+            "No",
+            "Lr",
+            "Rf",
+            "Db",
+            "Sg",
+            "Bh",
+            "Hs",
+            "Mt",
+            "Ds",
+            "Rg",
+            "Cn",
+            "Nh",
+            "Fl",
+            "Mc",
+            "Lv",
+            "Ts",
+            "Og"
+          ]
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "elements",
+        "scale"
+      ]
+    },
+    "atoms.spacefill": {
+      "anyOf": [
+        {
+          "enum": [
+            "ase",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "H",
+                  "He",
+                  "Li",
+                  "Be",
+                  "B",
+                  "C",
+                  "N",
+                  "O",
+                  "F",
+                  "Ne",
+                  "Na",
+                  "Mg",
+                  "Al",
+                  "Si",
+                  "P",
+                  "S",
+                  "Cl",
+                  "Ar",
+                  "K",
+                  "Ca",
+                  "Sc",
+                  "Ti",
+                  "V",
+                  "Cr",
+                  "Mn",
+                  "Fe",
+                  "Co",
+                  "Ni",
+                  "Cu",
+                  "Zn",
+                  "Ga",
+                  "Ge",
+                  "As",
+                  "Se",
+                  "Br",
+                  "Kr",
+                  "Rb",
+                  "Sr",
+                  "Y",
+                  "Zr",
+                  "Nb",
+                  "Mo",
+                  "Tc",
+                  "Ru",
+                  "Rh",
+                  "Pd",
+                  "Ag",
+                  "Cd",
+                  "In",
+                  "Sn",
+                  "Sb",
+                  "Te",
+                  "I",
+                  "Xe",
+                  "Cs",
+                  "Ba",
+                  "La",
+                  "Ce",
+                  "Pr",
+                  "Nd",
+                  "Pm",
+                  "Sm",
+                  "Eu",
+                  "Gd",
+                  "Tb",
+                  "Dy",
+                  "Ho",
+                  "Er",
+                  "Tm",
+                  "Yb",
+                  "Lu",
+                  "Hf",
+                  "Ta",
+                  "W",
+                  "Re",
+                  "Os",
+                  "Ir",
+                  "Pt",
+                  "Au",
+                  "Hg",
+                  "Tl",
+                  "Pb",
+                  "Bi",
+                  "Po",
+                  "At",
+                  "Rn",
+                  "Fr",
+                  "Ra",
+                  "Ac",
+                  "Th",
+                  "Pa",
+                  "U",
+                  "Np",
+                  "Pu",
+                  "Am",
+                  "Cm",
+                  "Bk",
+                  "Cf",
+                  "Es",
+                  "Fm",
+                  "Md",
+                  "No",
+                  "Lr",
+                  "Rf",
+                  "Db",
+                  "Sg",
+                  "Bh",
+                  "Hs",
+                  "Mt",
+                  "Ds",
+                  "Rg",
+                  "Cn",
+                  "Nh",
+                  "Fl",
+                  "Mc",
+                  "Lv",
+                  "Ts",
+                  "Og"
+                ]
+              },
+              "additionalProperties": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "use": {
+              "enum": [
+                "ase",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "atoms.spacefill-full": {
+      "type": "object",
+      "properties": {
+        "elements": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "H",
+              "He",
+              "Li",
+              "Be",
+              "B",
+              "C",
+              "N",
+              "O",
+              "F",
+              "Ne",
+              "Na",
+              "Mg",
+              "Al",
+              "Si",
+              "P",
+              "S",
+              "Cl",
+              "Ar",
+              "K",
+              "Ca",
+              "Sc",
+              "Ti",
+              "V",
+              "Cr",
+              "Mn",
+              "Fe",
+              "Co",
+              "Ni",
+              "Cu",
+              "Zn",
+              "Ga",
+              "Ge",
+              "As",
+              "Se",
+              "Br",
+              "Kr",
+              "Rb",
+              "Sr",
+              "Y",
+              "Zr",
+              "Nb",
+              "Mo",
+              "Tc",
+              "Ru",
+              "Rh",
+              "Pd",
+              "Ag",
+              "Cd",
+              "In",
+              "Sn",
+              "Sb",
+              "Te",
+              "I",
+              "Xe",
+              "Cs",
+              "Ba",
+              "La",
+              "Ce",
+              "Pr",
+              "Nd",
+              "Pm",
+              "Sm",
+              "Eu",
+              "Gd",
+              "Tb",
+              "Dy",
+              "Ho",
+              "Er",
+              "Tm",
+              "Yb",
+              "Lu",
+              "Hf",
+              "Ta",
+              "W",
+              "Re",
+              "Os",
+              "Ir",
+              "Pt",
+              "Au",
+              "Hg",
+              "Tl",
+              "Pb",
+              "Bi",
+              "Po",
+              "At",
+              "Rn",
+              "Fr",
+              "Ra",
+              "Ac",
+              "Th",
+              "Pa",
+              "U",
+              "Np",
+              "Pu",
+              "Am",
+              "Cm",
+              "Bk",
+              "Cf",
+              "Es",
+              "Fm",
+              "Md",
+              "No",
+              "Lr",
+              "Rf",
+              "Db",
+              "Sg",
+              "Bh",
+              "Hs",
+              "Mt",
+              "Ds",
+              "Rg",
+              "Cn",
+              "Nh",
+              "Fl",
+              "Mc",
+              "Lv",
+              "Ts",
+              "Og"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "required": [
+            "H",
+            "He",
+            "Li",
+            "Be",
+            "B",
+            "C",
+            "N",
+            "O",
+            "F",
+            "Ne",
+            "Na",
+            "Mg",
+            "Al",
+            "Si",
+            "P",
+            "S",
+            "Cl",
+            "Ar",
+            "K",
+            "Ca",
+            "Sc",
+            "Ti",
+            "V",
+            "Cr",
+            "Mn",
+            "Fe",
+            "Co",
+            "Ni",
+            "Cu",
+            "Zn",
+            "Ga",
+            "Ge",
+            "As",
+            "Se",
+            "Br",
+            "Kr",
+            "Rb",
+            "Sr",
+            "Y",
+            "Zr",
+            "Nb",
+            "Mo",
+            "Tc",
+            "Ru",
+            "Rh",
+            "Pd",
+            "Ag",
+            "Cd",
+            "In",
+            "Sn",
+            "Sb",
+            "Te",
+            "I",
+            "Xe",
+            "Cs",
+            "Ba",
+            "La",
+            "Ce",
+            "Pr",
+            "Nd",
+            "Pm",
+            "Sm",
+            "Eu",
+            "Gd",
+            "Tb",
+            "Dy",
+            "Ho",
+            "Er",
+            "Tm",
+            "Yb",
+            "Lu",
+            "Hf",
+            "Ta",
+            "W",
+            "Re",
+            "Os",
+            "Ir",
+            "Pt",
+            "Au",
+            "Hg",
+            "Tl",
+            "Pb",
+            "Bi",
+            "Po",
+            "At",
+            "Rn",
+            "Fr",
+            "Ra",
+            "Ac",
+            "Th",
+            "Pa",
+            "U",
+            "Np",
+            "Pu",
+            "Am",
+            "Cm",
+            "Bk",
+            "Cf",
+            "Es",
+            "Fm",
+            "Md",
+            "No",
+            "Lr",
+            "Rf",
+            "Db",
+            "Sg",
+            "Bh",
+            "Hs",
+            "Mt",
+            "Ds",
+            "Rg",
+            "Cn",
+            "Nh",
+            "Fl",
+            "Mc",
+            "Lv",
+            "Ts",
+            "Og"
+          ]
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "elements",
+        "scale"
+      ]
+    },
+    "bonds": {
+      "anyOf": [
+        {
+          "enum": [
+            "acoord",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "split": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "auto"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^#[a-fA-F0-9]{6}$"
+                }
+              ]
+            },
+            "use": {
+              "enum": [
+                "acoord",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "bonds-full": {
+      "type": "object",
+      "properties": {
+        "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "split": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "color": {
+          "anyOf": [
+            {
+              "enum": [
+                "auto"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "radius",
+        "visible",
+        "split",
+        "color"
+      ]
+    },
+    "lighting": {
+      "anyOf": [
+        {
+          "enum": [
+            "vesta",
+            "acoord"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ambient": {
+              "type": "number",
+              "minimum": 0
+            },
+            "diffuse": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gloss": {
+              "type": "number",
+              "minimum": 0
+            },
+            "shininess": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "bond_gloss": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bond_shininess": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "curvature": {
+              "type": "number",
+              "minimum": 0
+            },
+            "fog_rate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "fog_start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "volume_fog_rate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "volume_fog_start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "model": {
+              "enum": [
+                "vesta",
+                "satin"
+              ]
+            },
+            "direction": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "not": {
+                "const": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "ao": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "spacefill_ao": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "use": {
+              "enum": [
+                "vesta",
+                "acoord"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "lighting-full": {
+      "type": "object",
+      "properties": {
+        "ambient": {
+          "type": "number",
+          "minimum": 0
+        },
+        "diffuse": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gloss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shininess": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "bond_gloss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bond_shininess": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "curvature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fog_rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fog_start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "volume_fog_rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "volume_fog_start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "model": {
+          "enum": [
+            "vesta",
+            "satin"
+          ]
+        },
+        "direction": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "not": {
+            "const": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "ao": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "spacefill_ao": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ambient",
+        "diffuse",
+        "gloss",
+        "shininess",
+        "bond_gloss",
+        "bond_shininess",
+        "curvature",
+        "fog_rate",
+        "fog_start",
+        "volume_fog_rate",
+        "volume_fog_start",
+        "model",
+        "direction",
+        "ao",
+        "spacefill_ao"
+      ]
+    },
+    "cell": {
+      "anyOf": [
+        {
+          "enum": [
+            "acoord",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "enum": [
+                "screen",
+                "world"
+              ]
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            "rear_color": {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rear_width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "node_size": {
+              "type": "number",
+              "minimum": 0
+            },
+            "hidden_alpha": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "use": {
+              "enum": [
+                "acoord",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "cell-full": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "enum": [
+            "screen",
+            "world"
+          ]
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "rear_color": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rear_width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "node_size": {
+          "type": "number",
+          "minimum": 0
+        },
+        "hidden_alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "visible",
+        "color",
+        "rear_color",
+        "width",
+        "rear_width",
+        "node_size",
+        "hidden_alpha"
+      ]
+    },
+    "axes": {
+      "anyOf": [
+        {
+          "enum": [
+            "c1"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "visible": {
+              "type": "boolean"
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "margin": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.4
+            },
+            "length": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "label": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "arrow": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "stroke": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "spacing": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "minimum_label": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "optical": {
+              "type": "boolean"
+            },
+            "upright": {
+              "type": "boolean"
+            },
+            "colors": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^#[a-fA-F0-9]{6}$"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "use": {
+              "enum": [
+                "c1"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "axes-full": {
+      "type": "object",
+      "properties": {
+        "visible": {
+          "type": "boolean"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "margin": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "label": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "arrow": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "stroke": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "spacing": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "minimum_label": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "optical": {
+          "type": "boolean"
+        },
+        "upright": {
+          "type": "boolean"
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "visible",
+        "scale",
+        "margin",
+        "length",
+        "label",
+        "arrow",
+        "stroke",
+        "spacing",
+        "minimum_label",
+        "optical",
+        "upright",
+        "colors"
+      ]
+    },
+    "camera": {
+      "anyOf": [
+        {
+          "enum": [
+            "acoord",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "framing": {
+              "enum": [
+                "balanced",
+                "cell"
+              ]
+            },
+            "fit": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "use": {
+              "enum": [
+                "acoord",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "camera-full": {
+      "type": "object",
+      "properties": {
+        "framing": {
+          "enum": [
+            "balanced",
+            "cell"
+          ]
+        },
+        "fit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "framing",
+        "fit"
+      ]
+    },
+    "isosurface.colors": {
+      "anyOf": [
+        {
+          "enum": [
+            "violet-mint",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "positive": {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            "negative": {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            "use": {
+              "enum": [
+                "violet-mint",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "isosurface.colors-full": {
+      "type": "object",
+      "properties": {
+        "positive": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "negative": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "positive",
+        "negative"
+      ]
+    },
+    "isosurface.material": {
+      "anyOf": [
+        {
+          "enum": [
+            "balanced-glass",
+            "vesta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "enum": [
+                "glass",
+                "vesta"
+              ]
+            },
+            "direction": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "not": {
+                "const": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "whitening": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ambient": {
+              "type": "number",
+              "minimum": 0
+            },
+            "diffuse": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gloss": {
+              "type": "number",
+              "minimum": 0
+            },
+            "shine": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rim": {
+              "type": "number",
+              "minimum": 0
+            },
+            "use": {
+              "enum": [
+                "balanced-glass",
+                "vesta"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "isosurface.material-full": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "enum": [
+                "glass"
+              ]
+            },
+            "direction": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "not": {
+                "const": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "whitening": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ambient": {
+              "type": "number",
+              "minimum": 0
+            },
+            "diffuse": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gloss": {
+              "type": "number",
+              "minimum": 0
+            },
+            "shine": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rim": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "direction",
+            "whitening",
+            "ambient",
+            "diffuse",
+            "gloss",
+            "shine",
+            "rim"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "enum": [
+                "vesta"
+              ]
+            },
+            "ambient": {
+              "type": "number",
+              "minimum": 0
+            },
+            "diffuse": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gloss": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "ambient",
+            "diffuse",
+            "gloss"
+          ]
+        }
+      ]
+    },
+    "isosurface.blend": {
+      "anyOf": [
+        {
+          "enum": [
+            "p1",
+            "p2"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "enum": [
+                "exponential",
+                "linear"
+              ]
+            },
+            "back": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "front": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "use": {
+              "enum": [
+                "p1",
+                "p2"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        }
+      ]
+    },
+    "isosurface.blend-full": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "enum": [
+            "exponential",
+            "linear"
+          ]
+        },
+        "back": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "front": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "back",
+        "front"
+      ]
+    },
+    "rule": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^#[a-fA-F0-9]{6}$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              ]
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "style": {
+              "enum": [
+                "spacefill",
+                "ball-stick"
+              ]
+            },
+            "element": {
+              "enum": [
+                "H",
+                "He",
+                "Li",
+                "Be",
+                "B",
+                "C",
+                "N",
+                "O",
+                "F",
+                "Ne",
+                "Na",
+                "Mg",
+                "Al",
+                "Si",
+                "P",
+                "S",
+                "Cl",
+                "Ar",
+                "K",
+                "Ca",
+                "Sc",
+                "Ti",
+                "V",
+                "Cr",
+                "Mn",
+                "Fe",
+                "Co",
+                "Ni",
+                "Cu",
+                "Zn",
+                "Ga",
+                "Ge",
+                "As",
+                "Se",
+                "Br",
+                "Kr",
+                "Rb",
+                "Sr",
+                "Y",
+                "Zr",
+                "Nb",
+                "Mo",
+                "Tc",
+                "Ru",
+                "Rh",
+                "Pd",
+                "Ag",
+                "Cd",
+                "In",
+                "Sn",
+                "Sb",
+                "Te",
+                "I",
+                "Xe",
+                "Cs",
+                "Ba",
+                "La",
+                "Ce",
+                "Pr",
+                "Nd",
+                "Pm",
+                "Sm",
+                "Eu",
+                "Gd",
+                "Tb",
+                "Dy",
+                "Ho",
+                "Er",
+                "Tm",
+                "Yb",
+                "Lu",
+                "Hf",
+                "Ta",
+                "W",
+                "Re",
+                "Os",
+                "Ir",
+                "Pt",
+                "Au",
+                "Hg",
+                "Tl",
+                "Pb",
+                "Bi",
+                "Po",
+                "At",
+                "Rn",
+                "Fr",
+                "Ra",
+                "Ac",
+                "Th",
+                "Pa",
+                "U",
+                "Np",
+                "Pu",
+                "Am",
+                "Cm",
+                "Bk",
+                "Cf",
+                "Es",
+                "Fm",
+                "Md",
+                "No",
+                "Lr",
+                "Rf",
+                "Db",
+                "Sg",
+                "Bh",
+                "Hs",
+                "Mt",
+                "Ds",
+                "Rg",
+                "Cn",
+                "Nh",
+                "Fl",
+                "Mc",
+                "Lv",
+                "Ts",
+                "Og"
+              ]
+            },
+            "site": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "image": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -2147483647,
+                "maximum": 2147483647
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "additionalProperties": false,
+          "required": [],
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "color"
+                  ]
+                },
+                {
+                  "required": [
+                    "scale"
+                  ]
+                },
+                {
+                  "required": [
+                    "radius"
+                  ]
+                },
+                {
+                  "required": [
+                    "visible"
+                  ]
+                },
+                {
+                  "required": [
+                    "style"
+                  ]
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "element"
+                  ]
+                },
+                {
+                  "required": [
+                    "site"
+                  ]
+                },
+                {
+                  "required": [
+                    "index"
+                  ]
+                },
+                {
+                  "required": [
+                    "image"
+                  ]
+                }
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "radius",
+              "scale"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bond": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bond"
+          ],
+          "minProperties": 2
+        }
+      ]
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "atoms": {
+          "type": "object",
+          "properties": {
+            "colors": {
+              "$ref": "#/$defs/atoms.colors"
+            },
+            "radii": {
+              "$ref": "#/$defs/atoms.radii"
+            },
+            "spacefill": {
+              "$ref": "#/$defs/atoms.spacefill"
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        },
+        "bonds": {
+          "$ref": "#/$defs/bonds"
+        },
+        "lighting": {
+          "$ref": "#/$defs/lighting"
+        },
+        "camera": {
+          "$ref": "#/$defs/camera"
+        },
+        "cell": {
+          "$ref": "#/$defs/cell"
+        },
+        "axes": {
+          "$ref": "#/$defs/axes"
+        },
+        "isosurface": {
+          "type": "object",
+          "properties": {
+            "colors": {
+              "$ref": "#/$defs/isosurface.colors"
+            },
+            "material": {
+              "$ref": "#/$defs/isosurface.material"
+            },
+            "blend": {
+              "$ref": "#/$defs/isosurface.blend"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "colors": {
+                "$ref": "#/$defs/isosurface.colors"
+              },
+              "material": {
+                "$ref": "#/$defs/isosurface.material"
+              },
+              "blend": {
+                "$ref": "#/$defs/isosurface.blend"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sign": {
+                "enum": [
+                  "positive",
+                  "negative"
+                ]
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[a-fA-F0-9]{6}$"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [],
+            "allOf": [
+              {
+                "anyOf": [
+                  {
+                    "required": [
+                      "colors"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "material"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "blend"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opacity"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "color"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "visible"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "index"
+                ]
+              },
+              {
+                "required": [
+                  "sign"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "style-full": {
+      "type": "object",
+      "properties": {
+        "atoms": {
+          "type": "object",
+          "properties": {
+            "colors": {
+              "$ref": "#/$defs/atoms.colors-full"
+            },
+            "radii": {
+              "$ref": "#/$defs/atoms.radii-full"
+            },
+            "spacefill": {
+              "$ref": "#/$defs/atoms.spacefill-full"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "colors",
+            "radii",
+            "spacefill"
+          ]
+        },
+        "bonds": {
+          "$ref": "#/$defs/bonds-full"
+        },
+        "lighting": {
+          "$ref": "#/$defs/lighting-full"
+        },
+        "camera": {
+          "$ref": "#/$defs/camera-full"
+        },
+        "cell": {
+          "$ref": "#/$defs/cell-full"
+        },
+        "axes": {
+          "$ref": "#/$defs/axes-full"
+        },
+        "isosurface": {
+          "type": "object",
+          "properties": {
+            "colors": {
+              "$ref": "#/$defs/isosurface.colors-full"
+            },
+            "material": {
+              "$ref": "#/$defs/isosurface.material-full"
+            },
+            "blend": {
+              "$ref": "#/$defs/isosurface.blend-full"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "colors",
+            "material",
+            "blend",
+            "opacity"
+          ]
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "colors": {
+                "$ref": "#/$defs/isosurface.colors-full"
+              },
+              "material": {
+                "$ref": "#/$defs/isosurface.material-full"
+              },
+              "blend": {
+                "$ref": "#/$defs/isosurface.blend-full"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sign": {
+                "enum": [
+                  "positive",
+                  "negative"
+                ]
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[a-fA-F0-9]{6}$"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [],
+            "allOf": [
+              {
+                "anyOf": [
+                  {
+                    "required": [
+                      "colors"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "material"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "blend"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "opacity"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "color"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "visible"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "index"
+                ]
+              },
+              {
+                "required": [
+                  "sign"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "atoms",
+        "bonds",
+        "lighting",
+        "camera",
+        "cell",
+        "axes",
+        "isosurface",
+        "background",
+        "overrides",
+        "layers"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "acoord.style/2"
+        },
+        "extends": {
+          "enum": [
+            "acoord",
+            "vesta",
+            "jmol"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "changes": {
+          "$ref": "#/$defs/style"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "extends",
+        "changes"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "acoord.style/2"
+        },
+        "extends": {
+          "enum": [
+            "acoord",
+            "vesta",
+            "jmol"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "frozen": {
+          "$ref": "#/$defs/style-full"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "extends",
+        "frozen"
+      ]
+    }
+  ]
+}

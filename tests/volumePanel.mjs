@@ -6,7 +6,10 @@ import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
-const server = await preview({ root: 'apps/acoord-desktop', preview: { host: '127.0.0.1', port: 0 } });
+const server = await preview({
+  root: 'apps/acoord-desktop',
+  preview: { host: '127.0.0.1', port: 0 },
+});
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   args: ['--enable-unsafe-swiftshader'],
@@ -20,7 +23,9 @@ const field = Buffer.from(
 const errors = [];
 try {
   for (const desktop of [true, false]) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 850 },
+    });
     page.setDefaultTimeout(12000);
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (msg) => {
@@ -30,13 +35,15 @@ try {
       await page.goto(server.resolvedUrls.local[0]);
       await page.getByRole('menuitem', { name: 'Analyze' }).click();
       await page.getByText('Volume explorer').click();
-      await page
-        .locator('dialog #file')
-        .setInputFiles({ name: 'CHGCAR', buffer: field, mimeType: 'text/plain' });
+      await page.locator('dialog #file').setInputFiles({
+        name: 'CHGCAR',
+        buffer: field,
+        mimeType: 'text/plain',
+      });
     } else {
       await page.setContent('<style>body{margin:0;height:100vh}</style>');
       await page.exposeFunction('sendVolume', (request) => {
-        if (request.command === 'pickGrid') {
+        if (request.command === 'pickGrid' || request.command === 'gridMounted') {
           worker.postMessage({
             command: 'openGrid',
             second: request.second,
@@ -59,20 +66,34 @@ try {
         }, message);
       });
       await page.evaluate(() => {
+        document.body.dataset.field = '1';
         window.acquireVsCodeApi = () => ({ postMessage: window.sendVolume });
       });
       await page.addScriptTag({
         content: await readFile('apps/vscode-acoord/out/webview/volume.js', 'utf8'),
       });
-      await page.locator('#open').click();
+      assert.ok(await page.locator('#open').isHidden());
     }
     const panel = desktop ? page.locator('dialog') : page.locator('body');
     const wait = (pattern) => panel.locator('footer').filter({ hasText: pattern }).waitFor();
     await wait(/2 surfaces/);
+    await panel.locator('#along-b').click();
+    await panel.locator('#settings').click();
+    assert.ok(await panel.locator('aside').isHidden());
+    await panel.locator('#settings').click();
     await panel.locator('#negative').uncheck();
     await wait(/1 surfaces/);
     await panel.locator('#negative').check();
     await wait(/2 surfaces/);
+    await panel.locator('#level').fill('0');
+    await wait(/Showing previous result/);
+    assert.ok(await panel.locator('#png').isDisabled());
+    assert.ok(await panel.locator('#scene').isVisible());
+    await panel.locator('#view').selectOption('average');
+    await wait(/4 samples/);
+    await panel.locator('#level').evaluate((input) => {
+      input.value = '0.1';
+    });
     await panel.locator('#view').selectOption('volume');
     await wait(/Volume ·/);
     await panel.locator('#view').selectOption('slice');
@@ -81,7 +102,46 @@ try {
     await wait(/4 samples/);
     await panel.locator('#view').selectOption('surface');
     await wait(/2 surfaces/);
-    if (desktop) await panel.locator('#close').click();
+    await panel.locator('#negative').uncheck();
+    await wait(/1 surfaces/);
+    await panel.locator('#apply').click();
+    await panel.locator('#negative').check();
+    await wait(/2 surfaces/);
+    await panel.locator('#revert').click();
+    await wait(/1 surfaces/);
+    if (desktop) {
+      await panel.locator('#close').click();
+      await page.evaluate((data) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([data], 'CHGCAR'));
+        transfer.items.add(new File(['1\n','first'.repeat(220000),'\nH 0 0 0\n1\nnext\nH 1 0 0\n'], 'traj.xyz'));
+        document
+          .querySelector('main')
+          .dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+      }, field.toString());
+      const playback = page.getByRole('toolbar', { name: 'Trajectory' });
+      await playback.locator('input').press('End');
+      await playback.filter({ hasText: '2 / 2' }).waitFor();
+      assert.equal(await page.locator('.tab.active em').count(),0);
+      await page.getByRole('tab', { name: 'CHGCAR' }).click();
+      const direct = page.locator('[id^="field-"]');
+      await direct
+        .locator('footer')
+        .filter({ hasText: /2 surfaces/ })
+        .waitFor();
+      await direct.locator('#second').evaluate((el, data) => {
+        const files = new DataTransfer();
+        files.items.add(new File([data], 'CHGCAR.B'));
+        el.dispatchEvent(new DragEvent('drop', { bubbles: true, composed: true, dataTransfer: files }));
+      }, field.toString());
+      await direct.locator('#infoB').filter({hasText:'CHGCAR.B'}).waitFor();
+      await direct.locator('#operation').selectOption('add');
+      await direct.locator('#format').selectOption('xyz');
+      const [xyz] = await Promise.all([page.waitForEvent('download'), direct.locator('#export').click()]);
+      assert.match(await readFile(await xyz.path(),'utf8'), /H 2 2 2/);
+      await direct.locator('#close').click();
+      await playback.filter({ hasText: '2 / 2' }).waitFor();
+    }
     await page.close();
     console.log(desktop ? 'Desktop passed' : 'VS Code webview + host worker passed');
   }

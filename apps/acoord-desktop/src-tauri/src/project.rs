@@ -1,4 +1,4 @@
-use super::{Document, Revisions};
+use super::Revisions;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::collections::HashMap;
 use std::fs;
@@ -137,6 +137,10 @@ impl Project {
 pub struct Projects(Mutex<Option<Project>>);
 
 impl Projects {
+  pub fn entries(&self, app: &tauri::AppHandle, paths: impl Iterator<Item = PathBuf>) -> Result<Vec<Entry>, String> {
+    self.access(app, |project| paths.map(|path| Ok(project.entry(path.canonicalize()?))).collect())
+  }
+
   fn access<T>(
     &self,
     app: &tauri::AppHandle,
@@ -223,18 +227,22 @@ pub async fn read_selection(
   app: tauri::AppHandle,
   state: State<'_, Projects>,
   db: State<'_, Revisions>,
-) -> Result<Document, String> {
+) -> Result<tauri::ipc::Response, String> {
   let path = state.access(&app, |project| project.resolve(id))?;
-  let name = path
-    .file_name()
-    .unwrap_or_default()
-    .to_string_lossy()
-    .into_owned();
-  let text = fs::read_to_string(&path).map_err(|e| format!("Cannot open {name}: {e}"))?;
-  db.remember(&path, text.as_bytes())
-    .map_err(|e| e.to_string())?;
+  let source = path.clone();
+  let bytes = tauri::async_runtime::spawn_blocking(move || -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = fs::File::open(source)?;
+    let limit = 512 * 1024 * 1024;
+    if file.metadata()?.len() > limit { return Err(io::Error::other("File exceeds 512 MiB")); }
+    let mut bytes = Vec::new();
+    file.take(limit+1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit { return Err(io::Error::other("File exceeds 512 MiB")); }
+    Ok(bytes)
+  }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+  db.remember(&path, &bytes).map_err(|e| e.to_string())?;
   state.remember(&app, &path);
-  Ok(Document { name, text })
+  Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[cfg(test)]

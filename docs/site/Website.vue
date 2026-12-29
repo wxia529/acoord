@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
-import Crystal from './Crystal.vue'
+import Showcase from './Showcase.vue'
 
 const page = (path:string) => withBase(path + '.html')
 const repo = 'https://github.com/wxia529/acoord'
 const products = [
-  { name:'Desktop', version:'0.2.0', path:'M2 4h20v14H2z M8 22h8 M12 18v4', text:'Preview surface terminations, place adsorbates and compare models side by side.', guide:'/desktop', action:'Releases', url:repo+'/releases' },
-  { name:'VS Code', version:'0.6.1', path:'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', text:'Edit inputs, measure bonds and step through a relaxation in your project folder.', guide:'/guide/getting-started', action:'Marketplace', url:'https://marketplace.visualstudio.com/items?itemName=wxia529.acoord' },
-  { name:'Python', version:'0.2.2', path:'M3 5l7 7-7 7 M12 19h9', text:'Calculate planar averages and automate consistent figures from ASE structures and scalar fields.', guide:'/python', action:'PyPI', url:'https://pypi.org/project/acoord/' }
+  { name:'Desktop', version:'0.3.0', path:'M2 4h20v14H2z M8 22h8 M12 18v4', text:'Preview surface terminations, place adsorbates and compare models side by side.', guide:'/desktop', action:'Downloads', url:repo+'/releases/tag/desktop-v0.3.0' },
+  { name:'VS Code', version:'0.6.2', path:'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', text:'Edit inputs, measure bonds and step through a relaxation in your project folder.', guide:'/guide/getting-started', action:'Get VSIX', url:repo+'/releases/tag/v0.6.2' },
+  { name:'Python', version:'0.3.0', path:'M3 5l7 7-7 7 M12 19h9', text:'Calculate planar averages and automate consistent figures from ASE structures and scalar fields.', guide:'/python', action:'PyPI', url:'https://pypi.org/project/acoord/' }
 ]
 </script>
 
@@ -17,8 +17,9 @@ const products = [
       <div class="wrap bar">
         <a class="brand" :href="withBase('/')"><img :src="withBase('/logo-light.svg')" alt="">ACoord</a>
         <nav>
-          <a href="#products">Products</a>
-          <a href="#workflows">Workflows</a>
+          <a :href="withBase('/gallery/')">Gallery</a>
+          <a class="section-link" href="#products">Products</a>
+          <a class="section-link" href="#workflows">Workflows</a>
           <a :href="page('/overview')">Docs</a>
           <a :href="repo">GitHub ↗</a>
         </nav>
@@ -33,13 +34,10 @@ const products = [
             <p>Build crystal structures, explore simulation data and create scientific figures across Desktop, VS Code and Python.</p>
             <div class="actions">
               <a href="#products">Get ACoord ↓</a>
-              <a :href="page('/overview')">Read the docs →</a>
+              <a :href="withBase('/gallery/')">View gallery →</a>
             </div>
           </div>
-          <figure>
-            <Crystal/>
-            <figcaption>Zinc blende · Drag to rotate</figcaption>
-          </figure>
+          <Showcase/>
         </div>
       </section>
       <section class="wrap block" id="products">
@@ -82,21 +80,19 @@ const products = [
 .brand img{width:36px}
 nav{gap:34px;font-size:15px;font-weight:550}
 a:hover{color:var(--blue)}
-.hero{background:linear-gradient(95deg,#f7faff 30%,transparent),radial-gradient(#d4dfef 1px,transparent 1px) 0 0/20px 20px,#f2f7ff;border-block:1px solid #e1e9f5}
+.hero{background:linear-gradient(90deg,#f2f7ff,white 48%);border-block:1px solid #e1e9f5}
 .split{display:grid;grid-template-columns:48% 52%;align-items:center;padding-block:24px 34px}
-.eyebrow,small,figcaption{font:600 12px/1.5 ui-monospace,monospace;color:var(--blue)}
+.eyebrow,small{font:600 12px/1.5 ui-monospace,monospace;color:var(--blue)}
 .eyebrow{text-transform:uppercase;letter-spacing:1.6px}
 h1,h2,h3{font-weight:670;line-height:1.05;letter-spacing:-.055em}
 h1{font-size:clamp(58px,7.2vw,100px);margin:22px 0}
 em{color:var(--blue);font-style:normal}
-p,span,figcaption{color:#516480}
+p,span{color:#516480}
 .hero p{font-size:clamp(17px,1.45vw,21px);max-width:490px}
 .actions{margin-top:32px;gap:14px;font-size:15px;font-weight:600}
 .actions a{padding:13px 20px;border:1px solid #cbd8ee;border-radius:9px;background:white}
 .actions a:first-child{background:var(--blue);color:white;border-color:transparent}
 .actions a:hover{box-shadow:0 4px 14px #17478526}
-figure{margin:0}
-figcaption{text-align:center;margin-top:12px;font-weight:400}
 .block{padding:72px 0}
 h2{font-size:clamp(32px,3.5vw,46px);margin:12px 0 34px}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
@@ -111,16 +107,19 @@ h3{font-size:24px;color:#102342}
 footer{border-top:1px solid #dee6f3;font-size:14px}
 @media(max-width:900px){
 .cards{grid-template-columns:1fr}
-.split{grid-template-columns:1fr;padding-top:60px}
-figure{width:min(100%,480px);margin:auto}
+.split{grid-template-columns:minmax(0,1fr);padding-top:40px;gap:26px}
+.hero{background:linear-gradient(#f2f7ff,white 48%)}
 .step{grid-template-columns:40px 1fr auto}
 .step span{grid-area:2/2}
 nav{gap:14px;font-size:13px}
 }
 @media(max-width:560px){
-nav a:nth-child(2){display:none}
+nav .section-link{display:none}
 .brand{font-size:20px;gap:3px}
 .brand img{width:28px}
+.split{padding-top:28px;gap:16px}
+h1{font-size:clamp(46px,15vw,58px);margin:14px 0}
+.actions{margin-top:22px}
 .actions a{padding:12px;font-size:14px}
 .block{padding:44px 0}
 .bar{height:64px}

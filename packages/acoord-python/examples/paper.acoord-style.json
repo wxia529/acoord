@@ -1,0 +1,46 @@
+{
+  "format": "acoord.style/2",
+  "name": "Paper",
+  "extends": "acoord",
+  "changes": {
+    "atoms": {
+      "colors": {
+        "use": "vesta",
+        "elements": {
+          "O": "#D63F40"
+        }
+      },
+      "radii": {
+        "scale": 1.05
+      },
+      "spacefill": "ase"
+    },
+    "bonds": {
+      "radius": 0.08
+    },
+    "lighting": {
+      "use": "acoord",
+      "ambient": 0.48,
+      "direction": [
+        -0.4,
+        0.5,
+        1
+      ]
+    },
+    "cell": {
+      "node_size": 4
+    },
+    "axes": {
+      "scale": 0.85
+    },
+    "camera": {
+      "fit": 0.88
+    },
+    "overrides": [
+      {
+        "element": "Y",
+        "scale": 1.15
+      }
+    ]
+  }
+}

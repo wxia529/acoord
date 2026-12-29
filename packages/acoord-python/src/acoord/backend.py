@@ -44,7 +44,7 @@ def open_context(backend="auto", report=None):
 
 def doctor(backend="auto"):
     """Exercise the actual shader programs and verify offscreen pixel readback."""
-    from .renderer import VERT, FRAG, SURFACE, SHADE, QUAD, BLEND
+    from ._gl import BLEND, FRAG, GLASS_SHADE, QUAD, SHADE, SURFACE, VERT
 
     print(f"Platform: {platform.platform()}\nPython: {platform.python_version()}")
     for package in ("acoord", "moderngl", "glcontext"):
@@ -62,6 +62,7 @@ def doctor(backend="auto"):
         for name, vertex, fragment in (
             ("Structure", VERT, FRAG),
             ("Isosurface", SURFACE, SHADE),
+            ("Glass", SURFACE, GLASS_SHADE),
             ("Composite", QUAD, BLEND),
         ):
             stage = f"{name} shaders"

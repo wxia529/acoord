@@ -1,3 +1,5 @@
+import { Structure } from '../models/structure.js';
+import { Atom } from '../models/atom.js';
 import spec from '../../../acoord-python/src/acoord/vesta.json';
 import type { VolumeRequest, VolumeResponse, WireVolumeOptions } from '../shared/protocol.js';
 import { BOHR_TO_ANGSTROM } from '../utils/constants.js';
@@ -29,6 +31,26 @@ function peak(values: ArrayLike<number>): number {
   return max;
 }
 
+// Sample a bounded distribution to keep a single nuclear peak from hiding weak features.
+function defaults(values: Float32Array, name: string): { peak: number; suggested: number; signed: boolean } {
+  let low = 0,
+    high = 0;
+  const samples: number[] = [];
+  const stride = Math.max(1, Math.ceil(values.length / 8192));
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    low = Math.min(low, v);
+    high = Math.max(high, v);
+    if (i % stride === 0 && v !== 0) samples.push(Math.abs(v));
+  }
+  const max = Math.max(-low, high);
+  samples.sort((a, b) => a - b);
+  const tail = samples[Math.floor(samples.length * 0.98)] || max;
+  const level =
+    /ELFCAR/i.test(name) && max > 0.5 ? 0.5 : Math.min(0.1 * max, Math.max(0.25 * tail, max * 0.00001));
+  return { peak: max, suggested: level || 1, signed: low < 0 && high > 0 };
+}
+
 function ramp(value: number): Vec3 {
   const v = Math.min(1, Math.max(-1, value));
   return [1 + Math.min(v, 0), 1 - Math.abs(v), 1 - Math.max(v, 0)];
@@ -56,6 +78,23 @@ function geometry(data: VolumeData, repeats: Vec3): View {
           });
         }
       }
+  // Use the structure engine on visible sites only. Never draw wrapped bonds across the cell.
+  if (view.atoms.length > 1 && view.atoms.length <= 20000) {
+    const model = new Structure();
+    const index = new Map<string, number>();
+    view.atoms.forEach(({ position }, i) => {
+      const atom = new Atom(data.atoms[i % data.atoms.length].element, ...position);
+      model.addAtom(atom);
+      index.set(atom.id, i);
+    });
+    model.calculateBonds();
+    view.bonds = [];
+    for (const bond of model.bonds) {
+      const a = index.get(bond.atomId1),
+        b = index.get(bond.atomId2);
+      if (a !== undefined && b !== undefined) view.bonds.push([a, b]);
+    }
+  }
   const corner = (n: number): Vec3 =>
     point(data.origin, ...(repeats.map((r, i) => (n & (1 << i) ? r : 0)) as Vec3));
   for (let n = 0; n < 8; n++)
@@ -73,20 +112,27 @@ function draw(data: VolumeData, o: WireVolumeOptions, potential?: VolumeData): V
   const factor = o.bohr ? BOHR_TO_ANGSTROM ** 3 : 1;
   if (o.bohr && data.channels[0].unit !== 'e/angstrom^3')
     throw new Error('Bohr density requires a known charge density');
-  if (!o.levels.length || o.levels.length > 6 || o.levels.some((n) => !Number.isFinite(n) || n <= 0))
+  const repeats: Vec3 = o.view === 'surface' ? o.repeats : [1, 1, 1];
+  const thresholds = o.view === 'average' ? [] : o.view === 'volume' ? o.levels.slice(0, 1) : o.levels;
+  if ((o.view === 'surface' || o.view === 'volume') && !o.positive && !o.negative)
+    throw new Error('Select a positive or negative field');
+  if (
+    o.view !== 'average' &&
+    (!thresholds.length || thresholds.length > 6 || thresholds.some((n) => !Number.isFinite(n) || n <= 0))
+  )
     throw new Error('Enter 1–6 positive levels');
   if (
-    o.repeats.length !== 3 ||
-    o.repeats.some((r, i) => !Number.isInteger(r) || r < 1 || r > (data.periodic[i] ? 4 : 1))
+    repeats.length !== 3 ||
+    repeats.some((r, i) => !Number.isInteger(r) || r < 1 || r > (data.periodic[i] ? 4 : 1))
   )
     throw new Error('Repeat periodic axes only (1–4)');
-  const levels = o.levels.flatMap((l) => [
+  const levels = thresholds.flatMap((l) => [
     ...(o.positive ? [l / factor] : []),
     ...(o.negative ? [-l / factor] : []),
   ]);
-  if (data.atoms.length * o.repeats.reduce((a, b) => a * b) > 200000)
+  if (data.atoms.length * repeats.reduce((a, b) => a * b) > 200000)
     throw new Error('Too many repeated atoms');
-  const view = geometry(data, o.view === 'surface' ? o.repeats : [1, 1, 1]);
+  const view = geometry(data, repeats);
   if (o.view === 'volume') {
     const values = data.channels[0].values;
     const limit = peak(values);
@@ -109,7 +155,12 @@ function draw(data: VolumeData, o: WireVolumeOptions, potential?: VolumeData): V
       threshold: o.levels[0] / factor / limit,
     };
   } else if (o.view === 'average') {
-    if (![0, 1, 2].includes(o.axis) || o.window > data.shape[o.axis])
+    if (
+      ![0, 1, 2].includes(o.axis) ||
+      !Number.isInteger(o.window) ||
+      o.window < 1 ||
+      o.window > data.shape[o.axis]
+    )
       throw new Error('Window must fit on the selected axis');
     const planar = planarAverage(data, o.axis);
     const macro = macroscopicAverage(planar, o.window, data.periodic[o.axis]);
@@ -134,12 +185,17 @@ function draw(data: VolumeData, o: WireVolumeOptions, potential?: VolumeData): V
     if (!pixels.some((v) => v)) throw new Error('Plane does not intersect the cell');
     const span = (end: number): number =>
       Math.hypot(...[0, 1, 2].map((i) => slice.positions[end * 3 + i] - slice.positions[i]));
-    view.slice = { size, pixels, range: range * factor, aspect: span(size - 1) / span(size * (size - 1)) };
+    view.slice = {
+      size,
+      pixels,
+      range: range * factor,
+      aspect: span(size - 1) / span(size * (size - 1)),
+    };
   } else {
     const range = potential ? peak(potential.channels[0].values) : 0;
     if (potential) view.mappingRange = range;
     for (const level of levels) {
-      const mesh = extractIsosurface(data, level, { repeats: o.repeats, potential });
+      const mesh = extractIsosurface(data, level, { repeats, potential });
       if (!mesh.indices.length) continue;
       const colors = mesh.values ? new Float32Array(mesh.positions.length) : undefined;
       mesh.values?.forEach((v, i) => colors?.set(ramp(v / (range || 1)), 3 * i));
@@ -176,7 +232,7 @@ export class VolumeSession {
         for (const channel of grid.channels) if (channel.unit === 'e/Å³') channel.unit = 'e/angstrom^3';
         const channels = grid.channels.map((c) => ({
           label: c.name + ' · ' + (c.unit || 'unknown'),
-          peak: peak(c.values),
+          ...defaults(c.values, name),
           density: c.unit === 'e/angstrom^3',
         }));
         if (
@@ -188,7 +244,13 @@ export class VolumeSession {
         if (!channels.length) throw new Error('Empty grid');
         if (second) this.second = grid;
         else this.first = grid;
-        return { command: 'gridReady', name, second, shape: grid.shape, channels };
+        return {
+          command: 'gridReady',
+          name,
+          second,
+          shape: grid.shape,
+          channels,
+        };
       }
       const o = request.options;
       const a = selected(this.first, o.channel);
@@ -220,15 +282,28 @@ export class VolumeSession {
             : b && o.operation === 'resample'
               ? resampleVolume(a, b)
               : a;
-      if (request.command === 'exportGrid')
+      if (request.command === 'exportGrid') {
+        if (request.format === 'xyz') {
+          if (!data.atoms.length) throw new Error('This grid has no atomic coordinates');
+          const rows = data.atoms.map((atom) => [atom.element, ...atom.position].join(' '));
+          return {
+            command: 'gridFile',
+            name: 'volume.xyz',
+            text: [rows.length, 'Coordinates in angstroms', ...rows, ''].join('\n'),
+          };
+        }
         return {
           command: 'gridFile',
           name: 'volume.' + request.format,
           text: serializeVolume(data, request.format, 0),
         };
+      }
       return draw(data, o, o.operation === 'map' ? b : undefined);
     } catch (error) {
-      return { command: 'gridError', message: error instanceof Error ? error.message : String(error) };
+      return {
+        command: 'gridError',
+        message: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 }

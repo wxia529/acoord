@@ -10,6 +10,7 @@ import { createVolumeScene } from './volumeScene.js';
 type Ready = Extract<VolumeResponse, { command: 'gridReady' }>;
 type View = Extract<VolumeResponse, { command: 'gridView' }>;
 export interface VolumePort {
+  bound?: boolean;
   pick?(second: boolean): void;
   send(request: VolumeRequest): void;
   listen(receive: (response: VolumeResponse) => void): void;
@@ -20,27 +21,27 @@ export interface VolumePort {
 const template = `
 <style>
 :host{display:block;height:100%;font:13px/1.4 system-ui,sans-serif;color:#e9f0fb;background:#101722;color-scheme:dark}
-*{box-sizing:border-box}main{display:grid;height:100%;grid-template-columns:minmax(220px,274px) 1fr;grid-template-rows:auto 1fr auto}
+*{box-sizing:border-box}main{display:grid;height:100%;grid-template-columns:minmax(200px,254px) minmax(0,1fr);grid-template-rows:auto 1fr auto}
 header,footer{display:flex;align-items:center;gap:10px;padding:10px 15px;grid-column:1/-1;background:#182130}
 header strong{margin-right:auto}footer{font-size:12px;overflow-wrap:anywhere}footer.bad{color:#ffad99}
 aside{overflow:auto;padding:16px;min-height:0}section{position:relative;min-width:0;min-height:0;background:white;overflow:hidden}
 #scene{position:absolute;inset:0}canvas{display:block}#plot{width:100%;height:100%;object-fit:contain}
-[hidden]{display:none!important}label,.row{display:flex;gap:7px;align-items:center;margin:7px 0}
+:host([hidden]),[hidden]{display:none!important}label,.row{display:flex;gap:7px;align-items:center;margin:7px 0}
 label>*:last-child,.row>*{flex:1;min-width:0}input,select,button{font:inherit;background:#222f42;color:inherit;border:1px solid #35455e;border-radius:6px;padding:6px;max-width:100%}
 input[type=checkbox],input[type=color]{flex:0 0 auto;padding:0}input[type=checkbox],input[type=range]{accent-color:#56dcca}
-button{cursor:pointer}button:hover{border-color:#56dcca}button.primary{background:#62dfcd;color:#102331;font-weight:600}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:enabled:hover{border-color:#56dcca}button.primary{background:#62dfcd;color:#102331;font-weight:600}
 h4{margin:17px 0 6px;color:#94adc9;font-size:11px;letter-spacing:1px;text-transform:uppercase}
 small{display:block;color:#a6b6ce;overflow-wrap:anywhere}#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#344763;pointer-events:none}
 #empty b{font-size:22px;margin-bottom:8px}#empty small{color:#536780}
 </style>
 <main>
-<header><strong>ACoord · Volume</strong><button id="fit">Fit</button><button id="png">PNG</button><button id="close">Close</button></header>
+<header><button id="settings" aria-expanded="true">Controls</button><span id="orient"><button id="along-a">a</button><button id="along-b">b</button><button id="along-c">c</button></span><button id="fit">Fit</button><button id="png">PNG</button><button id="close">Close</button></header>
 <aside>
 <button class="primary" id="open">Open grid A</button> <button id="second">Grid B…</button>
 <input type="file" multiple hidden id="file"><input type="file" multiple hidden id="other">
 <small id="info" style="margin-top:8px">No grid loaded</small>
 <label>Channel<select id="channel"></select></label>
-<small id="peak"></small>
+<div class="row"><button id="apply">Apply</button><button id="revert">Revert</button></div><small id="peak"></small>
 <small id="infoB"></small>
 <label hidden id="b">B<select id="secondary"></select></label>
 <label>Field<select id="operation"><option value="source">A</option><option value="add">A + B</option><option value="subtract">A − B</option><option value="map">Map B onto A</option><option value="resize">Resize A</option><option value="resample">A on B grid</option></select></label>
@@ -58,13 +59,13 @@ small{display:block;color:#a6b6ce;overflow-wrap:anywhere}#empty{position:absolut
 <div id="surface">
 <label>Opacity<input type="range" id="opacity" min="0" max="1" step=".01" value="${isosurface.opacity}"><output id="alpha"></output></label>
 <label><input type="checkbox" checked id="back"> Render from back</label>
-<div class="row"><label><input type="checkbox" checked id="atoms">Atoms</label><label><input type="checkbox" checked id="cell">Cell</label></div>
+<div class="row"><label><input type="checkbox" checked id="atoms">Atoms</label><label><input type="checkbox" checked id="bonds">Bonds</label><label><input type="checkbox" checked id="cell">Cell</label></div>
 <label>Repeat<input id="repeat" value="1 1 1"></label>
 </div>
 <div id="slice" hidden><label>h k l<input id="hkl" value="0 0 1"></label><label>Offset<input id="offset" type="number" step=".05" value=".5"></label><small>h·x + k·y + l·z in fractional coordinates</small></div>
 <div id="average" hidden><label>Axis<select id="axis"><option>a</option><option>b</option><option selected>c</option></select></label><label>Window<input type="number" min="1" id="window" value="3"></label><button id="csv">Save CSV</button></div>
 <h4>Export scalar field</h4>
-<div class="row"><select id="format"><option>cube</option><option>xsf</option><option>dx</option></select><button id="export">Save</button></div>
+<div class="row"><select id="format"><option>cube</option><option>xsf</option><option>dx</option><option value="xyz">XYZ · atoms</option></select><button id="export">Save</button></div>
 <small>Exports the selected field in channel units. Mapping affects display only.</small>
 </aside>
 <section><div id="scene"></div><canvas id="plot" hidden></canvas><div id="empty"><b>Open a scalar field</b><small>VASP · Cube · XSF · DX · MRC / CCP4<br>QE · SIESTA · CASTEP · GPAW</small></div></section>
@@ -124,6 +125,10 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
   shadow.innerHTML = template;
   const chinese = (document.documentElement.lang || navigator.language).startsWith('zh');
   const labels: Record<string, string> = {
+    Bonds: '化学键',
+    Apply: '应用',
+    Revert: '还原',
+    Controls: '控制',
     Fit: '适配',
     Close: '关闭',
     'Open grid A': '打开格点 A',
@@ -175,6 +180,14 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
     return node as T;
   };
   const footer = shadow.querySelector('footer');
+  footer?.setAttribute('role', 'status');
+  function allowExport(current: boolean): void {
+    get('apply').disabled = get('png').disabled = get('csv').disabled = !current;
+    get('orient').hidden = get('scene').hidden;
+    get('export').disabled = !current;
+    get('fit').disabled = !current || get('scene').hidden;
+  }
+  allowExport(false);
   const status = (message: string, bad = false): void => {
     if (footer) {
       footer.textContent = message;
@@ -193,7 +206,10 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
   const options = (): WireVolumeOptions => ({
     channel: +get('channel').value,
     secondary: +get('secondary').value,
-    levels: get('level').value.split(',').map(Number),
+    levels: get('level')
+      .value.trim()
+      .split(/[,，\s]+/)
+      .map(Number),
     positive: get('positive').checked,
     negative: get('negative').checked,
     operation: get('operation').value as WireVolumeOptions['operation'],
@@ -207,11 +223,13 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
     window: +get('window').value,
   });
   function update(): void {
+    timer = 0;
     if (!ready) return;
     if (busy) {
       queued = true;
       return;
     }
+    allowExport(false);
     busy = true;
     status(chinese ? '计算中…' : 'Computing…');
     port.send({ command: 'drawGrid', options: options() });
@@ -233,6 +251,7 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
         negative: get('minus').value,
         opacity: +get('opacity').value,
         back: get('back').checked,
+        bonds: get('bonds').checked,
         atoms: get('atoms').checked,
         cell: get('cell').checked,
       },
@@ -271,9 +290,48 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
     get('unit').disabled = !channel.density;
     get('unit').value = 'native';
     get('channel').title = channel.label;
-    get('level').value = String(Number(((channel.peak || 1) * 0.1).toPrecision(5)));
+    get('level').value = String(Number((channel.suggested ?? (channel.peak || 1) * 0.1).toPrecision(5)));
     updateRange();
   }
+  const sidebar = shadow.querySelector('aside');
+  get('settings').onclick = () => {
+    if (!sidebar) return;
+    sidebar.hidden = !sidebar.hidden;
+    get('settings').setAttribute('aria-expanded', String(!sidebar.hidden));
+    get('scene')
+      .closest('main')
+      ?.style.setProperty(
+        'grid-template-columns',
+        sidebar.hidden ? 'minmax(0,1fr)' : 'minmax(200px,254px) minmax(0,1fr)',
+      );
+  };
+  get('open').hidden = !!port.bound;
+  if (port.bound) {
+    get('empty').textContent = chinese
+      ? '正在读取格点，关闭标签可取消'
+      : 'Reading field… Close this tab to cancel';
+    status(chinese ? '读取中…' : 'Reading…');
+  }
+  const snapshot = () =>
+    Array.from(
+      shadow.querySelectorAll<HTMLInputElement>('input:not([type=file]),select:not(#format)'),
+      (node) => ({ node, value: node.value, checked: node.checked }),
+    );
+  let applied: ReturnType<typeof snapshot> = [];
+  get('apply').onclick = () => {
+    applied = snapshot();
+  };
+  get('revert').onclick = () => {
+    if (!ready) return;
+    for (const { node, value, checked } of applied) {
+      node.value = value;
+      node.checked = checked;
+    }
+    get('unit').disabled = !ready.channels[+get('channel').value].density;
+    get('channel').title = ready.channels[+get('channel').value].label;
+    updateRange();
+    get('view').dispatchEvent(new Event('input', { bubbles: true }));
+  };
   port.listen((response) => {
     if (response.command === 'gridReady') {
       const { second, channels, name, shape } = response;
@@ -282,15 +340,22 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
       get(second ? 'infoB' : 'info').textContent = name + ' · ' + shape.join(' × ');
       if (second) {
         get('b').hidden = false;
+        for (const saved of applied) if (saved.node.id === 'secondary') saved.value = '0';
         if (!ready) status(chinese ? '请载入格点 A' : 'Open grid A');
       } else {
         ready = response;
+        view = undefined;
+        get('scene').hidden = canvas.hidden = true;
+        get('empty').hidden = false;
+        window.clearTimeout(timer);
+        get('window').value = String(Math.min(3, shape[get<HTMLSelectElement>('axis').selectedIndex]));
         reset = true;
         get('repeat').value = '1 1 1';
         get('operation').value = 'source';
         get('shape').value = shape.join(' ');
         get('newShape').hidden = true;
         defaults();
+        applied = snapshot();
       }
       update();
       return;
@@ -305,23 +370,34 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
       update();
       return;
     }
+    // A more recent input is still being debounced. Keep the previous preview
+    // and its export lock until that request has completed.
+    if (timer && response.command === 'gridView') return;
     if (response.command === 'gridError') {
-      view = undefined;
-      get('scene').hidden = canvas.hidden = true;
-      get('empty').hidden = false;
-      status(response.message, true);
+      allowExport(false);
+      const note = chinese ? ' · 显示上次结果' : ' · Showing previous result';
+      if (!view) get('empty').textContent = response.message;
+      status(response.message + (view ? note : ''), true);
       return;
     }
     view = response;
     paint();
+    allowExport(true);
   });
   for (const [button, input] of [
     ['open', 'file'],
     ['second', 'other'],
   ]) {
     get(button).onclick = () => (port.pick ? port.pick(input === 'other') : get(input).click());
-    get(input).onchange = async () => {
-      const files = Array.from(get(input).files ?? []);
+    get(button).title = chinese ? '选择或拖入格点文件' : 'Choose or drop a grid here';
+    get(button).ondragover = (event) => event.preventDefault();
+    get(button).ondrop = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer) void read(Array.from(event.dataTransfer.files));
+    };
+    get(input).onchange = () => void read(Array.from(get(input).files ?? []));
+    const read = async (files: File[]): Promise<void> => {
       get(input).value = '';
       const file = files.find((f) => /^vaspwave\.h5$/i.test(f.name)) ?? files[0];
       const sibling = files.find((f) => /^vaspout\.h5$/i.test(f.name));
@@ -331,6 +407,7 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
           throw new Error('Select one grid or the vaspwave.h5 + vaspout.h5 pair');
         if (sibling && sibling.size > 256 * 1024 * 1024) throw new Error('HDF5 file limit is 256 MiB');
         if (file.size > 512 * 1024 * 1024) throw new Error('Grid file limit is 512 MiB');
+        allowExport(false);
         status('Reading ' + file.name);
         port.send({
           command: 'openGrid',
@@ -347,11 +424,16 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
   shadow.addEventListener('input', (event) => {
     const id = (event.target as HTMLElement).id;
     if (['file', 'other', 'format'].includes(id)) return;
-    if (['opacity', 'back', 'plus', 'minus', 'cell', 'atoms'].includes(id)) {
-      paint();
+    if (['opacity', 'back', 'plus', 'minus', 'cell', 'atoms', 'bonds'].includes(id)) {
+      if (!get('png').disabled) paint();
+      else get('alpha').textContent = get('opacity').value;
       return;
     }
     if (id === 'channel') defaults();
+    if (id === 'axis' && ready) {
+      const count = ready.shape[get<HTMLSelectElement>('axis').selectedIndex];
+      if (+get('window').value > count) get('window').value = String(count);
+    }
     get('newShape').hidden = get('operation').value !== 'resize';
     if (id === 'unit') {
       const f = get('unit').value === 'bohr' ? 0.529177210903 ** 3 : 1 / 0.529177210903 ** 3;
@@ -367,13 +449,19 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
       ].join(',');
     }
     if (id === 'unit' || id === 'level') updateRange();
-    if (['repeat', 'operation'].includes(id)) reset = true;
+    if (['repeat', 'operation', 'view'].includes(id)) reset = true;
+    allowExport(false);
     for (const mode of ['surface', 'slice', 'average']) get(mode).hidden = mode !== get('view').value;
     get('levels').hidden = get('view').value === 'average';
     if (get('view').value === 'volume') get('surface').hidden = false;
     get('repeat').disabled = get('back').disabled = get('view').value === 'volume';
     window.clearTimeout(timer);
     timer = window.setTimeout(update, 140);
+  });
+  ['a', 'b', 'c'].forEach((name, i) => {
+    get('along-' + name).onclick = () => {
+      if (view) viewer.axis(view.lines, i);
+    };
   });
   get('fit').onclick = viewer.fit;
   get('close').onclick = port.close;
@@ -392,7 +480,7 @@ export function mountVolume(root: HTMLElement, port: VolumePort): () => void {
       port.send({
         command: 'exportGrid',
         options: options(),
-        format: get('format').value as 'cube' | 'xsf' | 'dx',
+        format: get('format').value as 'cube' | 'xsf' | 'dx' | 'xyz',
       });
   };
   paint();

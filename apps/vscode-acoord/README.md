@@ -8,7 +8,7 @@
 **Repository:** https://github.com/wxia529/acoord  
 **Marketplace:** https://marketplace.visualstudio.com/items?itemName=wxia529.acoord
 
-ACoord for VS Code brings structure editing, trajectory inspection and grid analysis into your calculation directory. Run **ACoord: Volume Explorer** to compare scalar fields, inspect isosurfaces or export planar averages. See the [ACoord documentation](https://wxia529.github.io/acoord/) for Desktop modeling and Python automation.
+ACoord for VS Code brings structure editing, trajectory inspection and grid analysis into your calculation directory. Open CHGCAR, Cube, DX or MRC directly to inspect a field. For ambiguous formats such as XSF, use **ACoord: Open Structure Editor** to detect the contents or **ACoord: Volume Explorer** to request a grid. Drop another field onto **Grid B** for comparison. **Apply** and **Revert** only affect the current preview. Export PNG, planar averages as CSV, fields as Cube/XSF/DX or coordinates as XYZ. See the [ACoord documentation](https://wxia529.github.io/acoord/) for Desktop modeling and Python automation.
 
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 

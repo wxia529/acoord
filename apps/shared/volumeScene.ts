@@ -75,6 +75,7 @@ interface Style {
   opacity: number;
   back: boolean;
   atoms: boolean;
+  bonds: boolean;
   cell: boolean;
 }
 
@@ -180,7 +181,12 @@ export function createVolumeScene(container: HTMLElement) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10000);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+  const gesture = (event: PointerEvent): void => {
+    controls.mouseButtons.LEFT = event.altKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    // OrbitControls reverses the right mouse action with Shift.
+    controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+  };
+  renderer.domElement.addEventListener('pointerdown', gesture, true);
   const group = new THREE.Group();
   const light = new THREE.DirectionalLight(0xffffff, 2.3);
   light.position.set(1, 1, 10);
@@ -254,6 +260,31 @@ export function createVolumeScene(container: HTMLElement) {
         atoms.setColorAt(i, color.fromArray(atom.color));
       });
       group.add(atoms);
+      if (style.bonds && view.bonds?.length) {
+        const sticks = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.09, 0.09, 1, 16),
+          new THREE.MeshPhongMaterial(),
+          view.bonds.length * 2,
+        );
+        const y = new THREE.Vector3(0, 1, 0),
+          p = new THREE.Vector3(),
+          delta = new THREE.Vector3(),
+          scale = new THREE.Vector3(1, 1, 1);
+        const rotation = new THREE.Quaternion();
+        view.bonds.forEach(([a, b], i) => {
+          p.fromArray(view.atoms[a].position);
+          delta.fromArray(view.atoms[b].position).sub(p);
+          scale.y = delta.length() / 2;
+          rotation.setFromUnitVectors(y, delta.normalize());
+          p.addScaledVector(delta, scale.y / 2);
+          for (let j = 0; j < 2; j++) {
+            sticks.setMatrixAt(2 * i + j, matrix.compose(p, rotation, scale));
+            sticks.setColorAt(2 * i + j, color.fromArray(view.atoms[j ? b : a].color));
+            p.addScaledVector(delta, scale.y);
+          }
+        });
+        group.add(sticks);
+      }
     }
     for (const mesh of view.meshes) {
       const geometry = new THREE.BufferGeometry();
@@ -291,6 +322,20 @@ export function createVolumeScene(container: HTMLElement) {
   return {
     show,
     fit,
+    axis(lines: number[], i: number): void {
+      const direction = (k: number) =>
+        new THREE.Vector3()
+          .fromArray(lines, k * 6 + 3)
+          .sub(new THREE.Vector3().fromArray(lines, k * 6))
+          .normalize();
+      const normal = direction(i);
+      const up = direction(i === 2 ? 1 : 2).projectOnPlane(normal);
+      if (!normal.lengthSq() || up.lengthSq() < 1e-10) return;
+      camera.position.copy(controls.target).addScaledVector(normal, radius * 10);
+      camera.up.copy(up.normalize());
+      controls.update();
+      paint();
+    },
     png: () => {
       paint();
       return renderer.domElement.toDataURL();
@@ -298,6 +343,7 @@ export function createVolumeScene(container: HTMLElement) {
     dispose: () => {
       observer.disconnect();
       controls.removeEventListener('change', paint);
+      renderer.domElement.removeEventListener('pointerdown', gesture, true);
       controls.dispose();
       clear();
       layers.dispose();

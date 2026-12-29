@@ -11,9 +11,11 @@ from ase.io import read
 from ase.neighborlist import neighbor_list
 
 from . import appearance, snapshot
+from . import bonds as bonding
+from ._periodic import cell_rank, fractional_coordinates
+from .camera import Camera
 from .grid import Grid
-from .bonds import bond_rules
-from .presets import DEFAULT_PRESET, Material, get_preset
+from .presets import DEFAULT_PRESET, Material, get_preset, surface_rgb
 
 
 @dataclass
@@ -32,43 +34,112 @@ class Scene:
     view: appearance.View = field(default_factory=appearance.View)
     rules: list = field(default_factory=list)
     material: Material = field(default_factory=Material)
+    spacefill_radii: np.ndarray | None = None
+
+    # None entries identify explicit RGB or per-vertex potential colours.
+    surface_signs: list = field(default_factory=list)
+
+    mesh_signs: list = field(default_factory=list)
+    appearance_doc: dict | None = None
+    bond_styles: dict = field(default_factory=dict)
+    # Display-aligned provenance. Old scenes cannot recover original input coordinates.
+    source_ids: np.ndarray | None = None
+    source_positions: np.ndarray | None = None
+    repeat_offsets: np.ndarray | None = None
+    image_offsets: np.ndarray | None = None
+    # Optional resolved defaults of a saved render. A plain Scene stays auto-fit.
+    camera: Camera | None = None
+    background: str | None = None
+    # Manual pairs pin their presence/absence in bonds. Display indices are append-only.
+    _bond_rules: dict = field(default_factory=dict)
+    _manual_bonds: set = field(default_factory=set)
+
+    @property
+    def molecular(self):
+        """Whether to frame Cartesian atoms independently of a possible vacuum box."""
+        return self.metadata.get("molecular", False)
+
+    @property
+    def cell_rank(self):
+        """Number of supplied lattice vectors, or zero for an absent or invalid cell."""
+        return cell_rank(self.cell)
+
+    @property
+    def has_cell(self):
+        """Whether the scene has a drawable line, parallelogram or full cell."""
+        return self.cell_rank > 0
 
     @property
     def preset(self):
         """Name of the active preset, or embedded for a legacy snapshot."""
-        return self.palette
+        return self.appearance_doc["extends"] if self.appearance_doc else self.palette
 
     def with_preset(self, name):
         """Return an independent styled view sharing the original geometry."""
         return replace(self, rules=self.rules.copy()).configure(preset=name)
 
-    def configure(self, *, preset=None, **settings):
+    def configure(self, *, preset=None, appearance=None, **settings):
         """Set persistent view defaults and return this scene."""
         view = self.view.updated(**settings)
+        if view.normal is not None or view.direction is not None or view.up is not None:
+            from ._views import _orientation
+
+            _orientation(self, view)
+        if view.cell and not self.has_cell:
+            raise ValueError("Showing a cell requires independent nonzero lattice vectors")
+        if appearance is not None:
+            from .styles import Style
+
+            if preset is not None or not isinstance(appearance, Style):
+                raise ValueError("Use a Style without preset")
+            self.appearance_doc = appearance.document(frozen=True)
+        if preset is None and self.appearance_doc and "cell" in settings:
+            # An explicit view setting takes priority over the style default.
+            from copy import deepcopy
+
+            self.appearance_doc = deepcopy(self.appearance_doc)
+            self.appearance_doc["frozen"]["cell"]["visible"] = view.cell
         if preset is not None:
             theme = get_preset(preset)
+            self.appearance_doc = None
             self.radii, self.colors = theme.elements(self.symbols)
+            self.spacefill_radii = theme.spacefill(self.symbols)
             self.palette, self.material = theme.name, theme.material
+            if self.surface_signs:
+                self.surfaces = [
+                    (p, n, ids, surface_rgb(theme.name, label) if label else color)
+                    for (p, n, ids, color), label in zip(
+                        self.surfaces, self.surface_signs, strict=True
+                    )
+                ]
+        if settings.keys() & view.PROJECTION_KEYS:
+            self.camera = None
+        if preset is not None or appearance is not None:
+            self.background = None
         self.view = view
         return self
 
     @property
     def images(self):
         """Integer cell translations in display order, including legacy snapshots."""
+        if self.image_offsets is not None:
+            return self.image_offsets.copy()
+        if not self.has_cell:
+            return np.zeros_like(self.positions, dtype=np.int64)
         # The loader always inserts each site's zero image first. Subtracting
         # that position also works for unwrapped coordinates on open grid axes.
         _, first, inverse = np.unique(self.site_ids, return_index=True, return_inverse=True)
         offsets = self.positions - self.positions[first[inverse.reshape(-1)]]
-        return np.rint(offsets @ np.linalg.inv(self.cell)).astype(np.int64)
+        return np.rint(fractional_coordinates(offsets, self.cell)).astype(np.int64)
 
     def add_image(self, site, image):
         """Append one periodic copy and its bonds, preserving existing display indices."""
         if isinstance(site, bool) or not isinstance(site, (int, np.integer)):
-            raise ValueError("site must be an integer")
+            raise ValueError("site must be an integer")  # noqa: TRY004 - public validation error
         shift = appearance.image_vector(image)
         periodic = np.asarray(self.metadata.get("periodic", [True] * 3), dtype=bool)
         if periodic.shape != (3,) or np.any((shift != 0) & ~periodic):
-            raise ValueError("Cannot translate along an open grid axis")
+            raise ValueError("Cannot translate along a nonperiodic axis")
         ids = self.select(site=site)
         if np.any(np.all(self.images[ids] == shift, axis=1)):
             return self
@@ -76,7 +147,7 @@ class Scene:
         base = ids[0]
         position = self.positions[base] + shift @ self.cell
         symbol = self.symbols[base]
-        rules = bond_rules(set(self.symbols))
+        rules = bonding.bond_rules(set(self.symbols), self._bond_rules)
         index = len(self.symbols)
         new_bonds = []
         # Use actual displayed distances. Minimum-image wrapping here would
@@ -93,15 +164,54 @@ class Scene:
         # with_preset() can share the original lists and arrays.
         self.positions = np.vstack((self.positions, position))
         self.site_ids = np.append(self.site_ids, int(site))
+        if self.image_offsets is not None:
+            self.image_offsets = np.vstack((self.image_offsets, shift))
+        if self.source_ids is not None:
+            self.source_ids = np.append(self.source_ids, self.source_ids[base])
+            self.source_positions = np.vstack((self.source_positions, self.source_positions[base]))
+            self.repeat_offsets = np.vstack((self.repeat_offsets, self.repeat_offsets[base]))
         self.symbols = [*self.symbols, symbol]
+        if self.spacefill_radii is not None:
+            self.spacefill_radii = np.append(self.spacefill_radii, self.spacefill_radii[base])
         self.radii = np.append(self.radii, self.radii[base])
         self.colors = np.vstack((self.colors, self.colors[base]))
         self.bonds = self.bonds + new_bonds
         self.counts = (*self.counts[:2], index + 1)
         return self
 
+    def bond_rule(self, a, b, *, min_distance=0, max_distance=None, enabled=True):
+        """Replace one element pair's automatic rule for displayed atoms and future images.
+
+        Use min_distance < d <= max_distance in Å or enabled=False to suppress
+        the pair. To generate periodic images with a rule, pass it to load().
+        Explicit add_bond/remove_bond edits take precedence.
+        """
+        bonding.set_rule(
+            self,
+            a,
+            b,
+            {"enabled": enabled, "min_distance": min_distance, "max_distance": max_distance},
+        )
+        return self
+
+    def add_bond(self, a, b, *, dashed=False):
+        """Add or replace a display bond between sites (zero image) or (site, image) pairs."""
+        if type(dashed) is not bool:
+            raise ValueError("dashed must be a boolean")
+        bonding.edit(self, a, b, dashed)
+        return self
+
+    def remove_bond(self, a, b):
+        """Exclude one displayed pair, using the same endpoint syntax as add_bond()."""
+        bonding.edit(self, a, b, None)
+        return self
+
     def select(self, **selector):
-        """Return zero-based display indices matching all selectors."""
+        """Return zero-based display indices matching all selectors.
+
+        fragment=anchor follows connected instances. coordination=n or (lo, hi)
+        counts drawable bonds of visible atoms before camera occlusion.
+        """
         return appearance.select(self, **selector)
 
     def style(self, **kwargs):
@@ -114,40 +224,111 @@ class Scene:
         snapshot.save(self, path)
 
 
+def _identities(atoms, id_key):
+    if id_key is None:
+        id_key = next((k for k in ("id", "ids") if k in atoms.arrays), None)
+    if id_key is None:
+        return np.arange(len(atoms)), None
+    ids = atoms.arrays.get(id_key)
+    if (
+        ids is None
+        or ids.shape != (len(atoms),)
+        or ids.dtype.kind not in "iuU"
+        or len(np.unique(ids)) != len(ids)
+    ):
+        raise ValueError(f"Expected unique integer or string atom IDs in {id_key!r}")
+    return ids, id_key
+
+
+def _neighbors(atoms, cut, periodic):
+    if periodic:
+        yield from zip(*neighbor_list("ijSd", atoms, cut + 1e-8))
+    else:
+        # An empty ASE cell otherwise puts all atoms into the same neighbor bin.
+        from scipy.spatial import cKDTree
+
+        coords = atoms.positions
+        zero = np.zeros(3, dtype=int)
+        for i, j in cKDTree(coords).query_pairs(cut + 1e-8, output_type="ndarray"):
+            d = np.linalg.norm(coords[i] - coords[j])
+            yield i, j, zero, d
+            yield j, i, zero, d
+
+
 def load(
     source,
     *,
     preset=None,
-    boundary="complete",
+    boundary=None,
     iso=None,
-    unit="bohr",
+    unit=None,
     channel=None,
     format=None,
     dataset=None,
     potential=None,
     limit=None,
-    sign="both",
+    sign=None,
     colors=None,
-    repeat=(1, 1, 1),
+    repeat=None,
+    wrap=None,
+    id_key=None,
+    bond_rules=None,
 ):
-    """Build a display scene from a structure, scalar Grid or named grid file."""
+    """Build a scene or restore a JSON snapshot with an optional preset.
+
+    Raw inputs default to one cell, wrap=True and boundary="complete".
+    Wires and sheets may leave unused nonperiodic cell vectors at zero.
+    Open-axis displacements stay in Cartesian space.
+    wrap=False preserves input positions without automatic images. Contours
+    default to both signs and bohr units. bond_rules maps element pairs to
+    Scene.bond_rule options before periodic completion, e.g.
+    {("Cu", "O"): {"max_distance": 2.4}}. Snapshots already contain geometry.
+    """
+    grid_input = any(v is not None for v in (channel, format, dataset))
+    surface_options = any(v is not None for v in (unit, sign, potential, limit, colors))
     if isinstance(source, (str, Path)) and Path(source).suffix.lower() == ".json":
-        if iso is not None or boundary != "complete" or unit != "bohr":
+        if (
+            grid_input
+            or surface_options
+            or any(v is not None for v in (boundary, iso, wrap, id_key, repeat, bond_rules))
+        ):
             raise ValueError("Use the original structure to change input parameters")
         return snapshot.restore(source).configure(preset=preset)
+    overrides = {} if bond_rules is None else bonding.normalize_rules(bond_rules)
+    wrap = True if wrap is None else wrap
+    boundary = "complete" if boundary is None else boundary
+    repeat = np.asarray((1, 1, 1) if repeat is None else repeat)
+    if type(wrap) is not bool:
+        raise ValueError("wrap must be a boolean")
+    if repeat.shape != (3,) or repeat.dtype.kind not in "iu" or min(repeat) < 1:
+        raise ValueError("Expected three positive integer repeats")
+    if isinstance(source, Grid) and grid_input:
+        raise ValueError("Grid already loaded: select channel, format and dataset when reading")
+    if iso is None and surface_options:
+        raise ValueError("Surface unit, sign, colors, potential and limit require iso")
+    if limit is not None and potential is None:
+        raise ValueError("A surface limit requires potential")
+    if potential is not None and colors is not None:
+        raise ValueError("Choose either potential mapping or explicit surface colors")
+    if colors is not None and (
+        not isinstance(colors, dict)
+        or colors.keys() - {"positive", "negative"}
+        or not all(isinstance(value, str) for value in colors.values())
+    ):
+        raise ValueError("Expected colors mapping positive or negative to RGB hex strings")
+    unit = "bohr" if unit is None else unit
+    sign = "both" if sign is None else sign
     theme = get_preset(DEFAULT_PRESET if preset is None else preset)
     if boundary not in ("complete", "closed", "cell"):
         raise ValueError("Unknown boundary")
     surfaces = []
-    repeat = np.asarray(repeat)
-    if repeat.shape != (3,) or repeat.dtype.kind not in "iu" or min(repeat) < 1:
-        raise ValueError("Expected three positive integer repeats")
+    surface_signs = []
+    mesh_signs = []
+    origin = np.zeros(3)
     volume = (
         isinstance(source, Grid)
         or iso is not None
-        or channel is not None
-        or format is not None
-        or dataset is not None
+        or grid_input
         or (
             not isinstance(source, Atoms)
             and Path(source)
@@ -157,25 +338,38 @@ def load(
     )
     if volume:
         if isinstance(source, Atoms):
-            raise ValueError("iso needs a VASP density file")
-        from .grid_io import read_grids, channel as select
+            raise ValueError("Grid options require a scalar field or grid file")
+        from .grid_io import channel as select
+        from .grid_io import read_grids
         from .volume import contours
 
-        field = source if isinstance(source, Grid) else select(read_grids(source, format=format, dataset=dataset), channel)
+        field = (
+            source
+            if isinstance(source, Grid)
+            else select(read_grids(source, format=format, dataset=dataset), channel)
+        )
         if ((repeat > 1) & ~field.periodic).any():
             raise ValueError("Cannot repeat an open grid axis")
         atoms = field.atoms.copy() if field.atoms is not None else Atoms()
         atoms.set_cell(field.cell)
         atoms.pbc = field.periodic
-        atoms.positions -= field.origin
+        origin = field.origin
         if iso is not None:
             mapping = select(read_grids(potential)) if potential else None
             for level in np.atleast_1d(iso):
-                meshes = contours(field, level, unit, mapping, limit, sign, colors)
+                meshes = contours(field, level, unit, mapping, limit, sign, colors, signed=True)
                 for image in product(*(range(n) for n in repeat)):
                     shift = image @ field.cell - field.origin
-                    surfaces.extend((p + shift, n, ids, c) for p, n, ids, c in meshes)
+                    for label, (p, n, ids, color) in meshes:
+                        automatic = mapping is None and label not in (colors or {})
+                        mesh_signs.append(label)
+                        surface_signs.append(label if automatic else None)
+                        if automatic:
+                            color = surface_rgb(theme.name, label)
+                        surfaces.append((p + shift, n, ids, color))
         if not len(atoms):
+            if overrides:
+                raise ValueError("Bond rules require a structure with atoms")
             if not surfaces:
                 raise ValueError("Specify an iso threshold for a pure grid")
             return Scene(
@@ -190,52 +384,72 @@ def load(
                 surfaces,
                 np.empty(0, dtype=int),
                 material=theme.material,
+                metadata={"periodic": field.periodic.tolist(), "origin": origin.tolist()},
+                surface_signs=surface_signs,
+                mesh_signs=mesh_signs,
             )
     else:
         atoms = source.copy() if isinstance(source, Atoms) else read(source)
     if (
         not len(atoms)
-        or atoms.cell.rank != 3
-        or (not volume and not atoms.pbc.all())
-        or abs(atoms.cell.volume) < 1e-9
+        or not np.isfinite(atoms.positions).all()
+        or not np.isfinite(atoms.cell.array).all()
     ):
-        raise ValueError("Expected a nonempty 3D periodic crystal")
+        raise ValueError("Expected a nonempty structure with finite positions and cell")
+    cell_rank(atoms.cell.array, atoms.pbc)
+    if ((repeat > 1) & ~atoms.pbc).any():
+        raise ValueError("Cannot repeat a nonperiodic axis")
+    molecular = not volume and not atoms.pbc.any()
+    if not wrap or molecular:
+        boundary = "cell"
+    source_ids, id_key = _identities(atoms, id_key)
+    original = atoms.positions.copy()
+    atoms.positions -= origin
     if any(
-        len(o) > 1 or min(o.values()) < 0.9999
-        for o in atoms.info.get("occupancy", {}).values()
+        len(o) > 1 or min(o.values()) < 0.9999 for o in atoms.info.get("occupancy", {}).values()
     ):
         warnings.warn("Partial occupancy: only the dominant element per site is drawn.")
     if np.any(repeat != 1):
         atoms = atoms.repeat(tuple(repeat))
     cell = atoms.cell.array
-    frac = atoms.get_scaled_positions(wrap=False)
-    frac[:, atoms.pbc] %= 1
-    frac[(np.minimum(frac, 1 - frac) < 1e-7) & atoms.pbc] = 0
-    atoms.set_scaled_positions(frac)
+    periodic = wrap and atoms.pbc.any()
+    if periodic:
+        frac = atoms.get_scaled_positions(wrap=False)
+        frac[:, atoms.pbc] %= 1
+        frac[(np.minimum(frac, 1 - frac) < 1e-7) & atoms.pbc] = 0
+        atoms.set_scaled_positions(frac)
     sym = atoms.get_chemical_symbols()
-    rules = bond_rules(set(sym))
+    rules = bonding.bond_rules(set(sym), overrides)
     # Each distinct translation is keyed by the original site and integer offset.
     sites = {}
-    for i, p in enumerate(frac):
+    for i in range(len(atoms)):
+        if boundary == "cell":
+            sites[i, (0, 0, 0)] = len(sites)
+            continue
+        p = frac[i] if periodic else atoms.positions[i]
         for shift in product(
-            *[(0, 1) if periodic and x == 0 and boundary != "cell" else (0,) for x, periodic in zip(p, atoms.pbc)]
+            *[(0, 1) if enabled and x == 0 else (0,) for x, enabled in zip(p, atoms.pbc)]
         ):
             sites[i, shift] = len(sites)
     closed = len(sites)
     cut = max((r[1] for r in rules.values()), default=0)
     graph = [[] for _ in atoms]
     if cut:
-        for i, j, s, d in zip(*neighbor_list("ijSd", atoms, cut + 1e-8)):
+        for i, j, s, d in _neighbors(atoms, cut, periodic):
             for reverse in (False, True):
                 pair = (sym[j], sym[i]) if reverse else (sym[i], sym[j])
                 if pair not in rules:
                     continue
                 low, high, mode, dashed = rules[pair]
                 if low < d <= high:
-                    graph[i].append(
-                        (j, s, mode == 2 or (mode == 1 and not reverse), dashed)
-                    )
+                    graph[i].append((j, s, mode == 2 or (mode == 1 and not reverse), dashed))
                     break
+    if periodic:
+        # ASE groups pairs by the first atom but may permute its neighbors.
+        # Stabilize both image insertion and bond indices before expanding.
+        for neighbors in graph:
+            if len(neighbors) > 1:
+                neighbors.sort(key=lambda edge: (edge[0], *edge[1]))
     if boundary == "complete":
         for i, t in list(sites):
             for j, s, extend, _ in graph[i]:
@@ -254,7 +468,16 @@ def load(
             if b is not None and a < b and (not dashed or b < closed):
                 bonds.append((a, b, dashed))
     names = [sym[i] for i, t in sites]
-    coords = np.array([frac[i] + t for i, t in sites]) @ cell
+    site_ids = np.array([i for i, t in sites])
+    images = np.array([t for i, t in sites], dtype=np.int64)
+    # ASE's scaled positions include Cartesian components along the orthogonal
+    # complement. Keep those components when projecting back to real space,
+    # without exposing auxiliary vectors in the scene or permitting their images.
+    coords = (
+        (frac[site_ids] + images) @ atoms.cell.complete() if periodic else atoms.positions[site_ids]
+    )
+    # ASE repeats the whole input in lexicographic lattice order.
+    copies, rows = np.divmod(site_ids, len(original))
     radii, colors = theme.elements(names)
     return Scene(
         cell,
@@ -266,7 +489,25 @@ def load(
         (len(atoms), closed, len(names)),
         theme.name,
         surfaces,
-        np.array([i for i, t in sites]),
+        site_ids,
+        source_ids=source_ids[rows],
+        source_positions=original[rows],
+        repeat_offsets=np.column_stack(np.unravel_index(copies, repeat)),
+        image_offsets=images,
+        _bond_rules=overrides,
+        view=appearance.View(cell=not molecular),
         material=theme.material,
-        metadata={"boundary": boundary, "iso": iso, "unit": unit, "periodic": atoms.pbc.tolist()},
+        spacefill_radii=theme.spacefill(names),
+        surface_signs=surface_signs,
+        mesh_signs=mesh_signs,
+        metadata={
+            "boundary": boundary,
+            "iso": None if iso is None else np.asarray(iso).tolist(),
+            "unit": unit,
+            "periodic": atoms.pbc.tolist(),
+            "origin": origin.tolist(),
+            "molecular": molecular,
+            "id_key": id_key,
+            "wrap": wrap,
+        },
     )

@@ -53,15 +53,25 @@ class BackendTests(unittest.TestCase):
 
 
 def samples():
-    yield "structure", render(ROOT.parent / "examples/1527821.cif", size=(256, 256), ss=2)
+    # Historical baselines isolate structure and surface shading without the compass.
+    yield "structure", render(ROOT.parent / "examples/1527821.cif", size=(256, 256), ss=2, axes=False, preset="vesta")
     x, y, z = np.mgrid[-1:1:25j, -1:1:25j, -1:1:25j]
     field = Grid(x * np.exp(-5 * (x*x + y*y + z*z)), np.eye(3) / 6)
     for mode in ("front", "back"):
-        yield mode, render(field, iso=0.08, mode=mode, size=(256, 256), ss=2)
+        yield mode, render(field, iso=0.08, mode=mode, size=(256, 256), ss=2, axes=False, preset="vesta")
 
 
 @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL and VTK")
 class ImageRegression(unittest.TestCase):
+    def test_rgb_background(self):
+        from acoord import load
+        scene = load(ROOT.parent / "examples/1527821.cif")
+        for color, expected in [("#343B47", (52, 59, 71)), ("black", (0, 0, 0))]:
+            image = render(scene, size=(128, 128), cell=False, background=color)
+            self.assertEqual(image.getpixel((0, 0)), expected)
+        with self.assertRaises(ValueError):
+            render(scene, background="#11223344")
+
     def test_render(self):
         for name, image in samples():
             with self.subTest(name=name):

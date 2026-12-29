@@ -13,27 +13,21 @@ use std::io::{self, Write};
 use std::path::Path;
 use tempfile::NamedTempFile;
 
-#[derive(serde::Serialize)]
-struct Document {
-  name: String,
-  text: String,
+#[tauri::command]
+async fn open_file(app: tauri::AppHandle, projects: tauri::State<'_, Projects>) -> Result<Vec<project::Entry>, String> {
+  let files = AsyncFileDialog::new().set_title("Open files").pick_files().await.unwrap_or_default();
+  projects.entries(&app, files.into_iter().map(|file| file.path().to_owned()))
 }
 
+// Buffer Finder events until the main window has registered its listener.
+#[derive(Default)]
+struct Incoming(std::sync::Mutex<Vec<std::path::PathBuf>>);
+
 #[tauri::command]
-async fn open_file(app: tauri::AppHandle, projects: tauri::State<'_, Projects>, db: tauri::State<'_, Revisions>) -> Result<Option<Document>, String> {
-  let Some(file) = AsyncFileDialog::new()
-    .set_title("Open structure")
-    .pick_file()
-    .await
-  else {
-    return Ok(None);
-  };
-  let name = file.file_name();
-  let text =
-    std::fs::read_to_string(file.path()).map_err(|error| format!("Cannot open {name}: {error}"))?;
-  db.remember(file.path(), text.as_bytes()).map_err(|e| e.to_string())?;
-  projects.remember(&app, file.path());
-  Ok(Some(Document { name, text }))
+fn startup_files(app: tauri::AppHandle, projects: tauri::State<'_, Projects>) -> Result<Vec<project::Entry>, String> {
+  let state = app.state::<Incoming>();
+  let paths = std::mem::take(&mut *state.0.lock().map_err(|_| "Incoming files unavailable")?);
+  projects.entries(&app, paths.into_iter().filter(|path| path.is_file()))
 }
 
 fn write_atomic(path: &Path, data: &[u8], db: &Revisions) -> io::Result<()> {
@@ -122,7 +116,7 @@ fn main() {
   }
   let commands: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
       detach_view, close_view, view_displays, move_view,
-      open_file,
+      open_file, startup_files,
       open_folder,
       close_folder,
       recent_files,
@@ -135,6 +129,7 @@ fn main() {
   tauri::Builder::default()
     .manage(Revisions::default())
     .manage(Projects::default())
+    .manage(Incoming(std::sync::Mutex::new(std::env::args_os().skip(1).map(std::path::PathBuf::from).collect())))
     .on_window_event(|window, event| {
       if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
         native_windows::close_views(window.app_handle());
@@ -150,6 +145,19 @@ fn main() {
         true
       }
     })
-    .run(context)
-    .expect("Failed to run ACoord Desktop");
+    .build(context)
+    .expect("Failed to run ACoord Desktop")
+    .run(|_app, _event| {
+      #[cfg(target_os = "macos")]
+      if let tauri::RunEvent::Opened { urls } = _event {
+        use tauri::Emitter;
+        let paths = urls.into_iter().filter_map(|url| url.to_file_path().ok());
+        let state = _app.state::<Incoming>();
+        if let Ok(mut pending) = state.0.lock() {
+          pending.extend(paths);
+          drop(pending);
+          let _ = _app.emit_to("main", "open-files", ());
+        };
+      }
+    });
 }

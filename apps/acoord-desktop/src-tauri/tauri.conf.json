@@ -1,6 +1,6 @@
 {
   "productName": "ACoord Desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "org.acoord.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -40,6 +40,10 @@
   },
   "bundle": {
     "active": true,
+    "fileAssociations": [
+      { "ext": ["acoord", "cif", "xyz", "poscar", "vasp", "xdatcar"], "name": "Atomic structure", "role": "Editor" },
+      { "ext": ["cube", "cub", "xsf", "mrc", "ccp4", "dx"], "name": "Scalar field", "role": "Viewer" }
+    ],
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }
