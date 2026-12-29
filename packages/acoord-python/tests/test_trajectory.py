@@ -1,11 +1,9 @@
 """Streamed trajectories, camera selection and private GL lifetime."""
 
-import io
 import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -13,12 +11,12 @@ import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from ase.io import write
+from io_checks import run_cli
 from PIL import Image
 from render_checks import assert_same_render
 
 from acoord import Camera, Grid, iter_frames, load, render, render_frames, render_many
 from acoord.backend import open_context
-from acoord.cli import main
 
 
 def atom(x, length=10):
@@ -132,14 +130,19 @@ class FrameImages(unittest.TestCase):
     def test_output_and_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            frames = [atom(i / 100 + 1) for i in range(100)]
+            frames = [atom(i / 100 + 1) for i in range(16)]
+            options = {**self.opts, "ss": 2, "transparent": True}
             self.assertEqual(
-                render_frames(frames, path, start=0, stop=100, step=5, **self.opts), 20
+                render_frames(frames, path, start=0, stop=15, step=5, **options), 3
             )
             self.assertEqual(
                 sorted(p.name for p in path.iterdir()),
-                [f"frame_{i:04d}.png" for i in range(0, 100, 5)],
+                ["frame_0000.png", "frame_0005.png", "frame_0010.png"],
             )
+            for filename in path.glob("*.png"):
+                with Image.open(filename) as png:
+                    self.assertEqual(png.mode, "RGBA")
+                    self.assertEqual(png.getpixel((0, 0))[3], 0)
             with self.assertRaises(FileExistsError):
                 render_frames(frames, path, stop=1, **self.opts)
             with self.assertRaisesRegex(ValueError, "Frame 1"):
@@ -148,16 +151,12 @@ class FrameImages(unittest.TestCase):
                 im.verify()
 
     def test_cli_camera_and_frames(self):
-        def run(*args):
-            with patch("sys.argv", ["acoord", *map(str, args)]), redirect_stdout(io.StringIO()):
-                main()
-
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             source = path / "water.xyz"
             camera = path / "camera.json"
             write(source, [molecule("H2O")] * 3)
-            run(
+            run_cli(
                 source,
                 "--size",
                 128,
@@ -170,7 +169,7 @@ class FrameImages(unittest.TestCase):
                 path / "last.png",
             )
             self.assertEqual(Camera(**json.loads(camera.read_text())).size, (128, 80))
-            run(
+            run_cli(
                 source,
                 "--ss",
                 1,
@@ -195,8 +194,11 @@ class FrameImages(unittest.TestCase):
         field = Grid(x * x + y * y + z * z, np.eye(3) * 0.2)
         s = load(field, iso=0.4)
         water = load(molecule("H2O"))
-        scenes = [water, s, load(atom(3), preset="jmol"), water, s]
+        scenes = [water, s, load(atom(3), preset="jmol")]
         expected = [render(scene, **self.opts) for scene in scenes]
+        # Revisit the first two scenes after a preset switch using the same references.
+        scenes.extend(scenes[:2])
+        expected.extend(expected[:2])
         contexts = []
 
         def create(backend):

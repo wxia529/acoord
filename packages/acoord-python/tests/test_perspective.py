@@ -2,20 +2,18 @@
 
 import json
 import os
-import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from io_checks import run_cli
 from render_checks import assert_same_render
 
 from acoord import Camera, Grid, annotate, load, render, render_layers, render_many
-from acoord.cli import main
 
 
 def camera():
@@ -90,18 +88,7 @@ class Lens(unittest.TestCase):
             path = Path(folder) / "carbon.xyz"
             out = path.with_suffix(".json")
             write(path, Atoms("C"))
-            args = [
-                "acoord",
-                str(path),
-                "--projection",
-                "perspective",
-                "--fov",
-                "37",
-                "--save-scene",
-                str(out),
-            ]
-            with patch.object(sys, "argv", args):
-                main()
+            run_cli(path, "--projection", "perspective", "--fov", 37, "--save-scene", out)
             view = load(out).view
             self.assertEqual((view.view, view.projection, view.fov), ("top", "perspective", 37))
 

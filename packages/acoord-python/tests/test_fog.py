@@ -9,10 +9,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from ase.build import molecule
+from render_checks import assert_same_render
+
 from acoord import Style, load, render
 from acoord._views import _prepare
 from acoord.renderer import _depth_weights, _diameter
-from ase.build import molecule
 
 
 class FogTests(unittest.TestCase):
@@ -93,15 +95,22 @@ class FogTests(unittest.TestCase):
                 _prepare(scene, preset="acoord")[3]["fog"]["mode"], "depth"
             )
 
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS"), "requires GL")
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires GL")
     def test_planar_and_tilted(self):
         ring = molecule("C6H6")
         for angle in (0, 55):
             opts = {"size": (240, 240), "ss": 1, "rotate": (angle, 0, 0)}
-            depth = np.asarray(render(ring, **opts))
+            result = render(ring, return_result=True, atom_id_map=True, **opts)
+            depth = np.asarray(result.image)
             clear = np.asarray(render(ring, appearance=Style(fog="none"), **opts))
-            if angle:
-                self.assertTrue(np.any(depth > clear))
-                self.assertTrue(np.all(depth >= clear))
-            else:
-                np.testing.assert_array_equal(depth, clear)
+            if not angle:
+                assert_same_render(depth, clear)
+                continue
+            # White fog can only brighten. Measure the near and far atoms
+            # separately so a uniform brightening cannot pass this check.
+            assert_same_render(np.maximum(depth, clear), depth)
+            near = result.atom_id_map == np.argmin(result.depths)
+            far = result.atom_id_map == np.argmax(result.depths)
+            self.assertTrue(near.any() and far.any())
+            assert_same_render(depth[near], clear[near])
+            self.assertGreater(depth[far].mean() - clear[far].mean(), 1)

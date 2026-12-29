@@ -1,21 +1,19 @@
 """Check real and reciprocal views against direct projections on a tilted cell."""
 
-import io
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from io_checks import assert_cli_error, run_cli
 from PIL import Image
 from render_checks import assert_same_render
 
 from acoord import Camera, load, render, render_frames, render_many
-from acoord.cli import main
 
 CELL = np.array([[4, 0, 0], [1, 3, 0], [2, 1, 5]], float)
 
@@ -80,13 +78,12 @@ class Directions(unittest.TestCase):
                 Camera.fit([scene], **options)
 
     def test_cli_snapshot_and_overrides(self):
-        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "input.json"
             saved = Path(folder) / "view.json"
             crystal().configure(view="end").save(source)
             args = ["--normal", "1", "0", "1", "--up", "0", "-1", "1", "--transparent"]
-            with patch("sys.argv", ["acoord", str(source), "--save-scene", str(saved), *args]):
-                main()
+            run_cli(source, "--save-scene", saved, *args)
             scene = load(saved)
             self.assertTrue(scene.view.transparent)
             self.assertEqual(scene.view.normal, (1, 0, 1))
@@ -113,16 +110,10 @@ class Directions(unittest.TestCase):
             ("--video out.gif --transparent", "--transparent"),
             ("--list-atoms --transparent", "--transparent"),
         ):
-            error = io.StringIO()
-            with self.subTest(args=args), redirect_stderr(error):
-                argv = ["acoord", "missing.xyz", *args.split()]
-                with patch("sys.argv", argv), self.assertRaises(SystemExit):
-                    main()
-                self.assertIn(reason, error.getvalue().splitlines()[-1])
-        args = ["acoord", "input.xyz", "--video", "out.gif", "--no-transparent"]
-        with patch("sys.argv", args), patch("acoord.cli.render_video") as export:
-            with redirect_stdout(io.StringIO()):
-                main()
+            with self.subTest(args=args):
+                assert_cli_error(self, reason, "missing.xyz", *args.split())
+        with patch("acoord.cli.render_video") as export:
+            run_cli("input.xyz", "--video", "out.gif", "--no-transparent")
             self.assertIs(export.call_args.kwargs["transparent"], False)
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
@@ -155,9 +146,7 @@ class Directions(unittest.TestCase):
             source, png = folder / "tilted.extxyz", folder / "cli.png"
             write(source, atoms)
             args = ["--normal", "1", "2", "3", "--up", "0", "0", "1", "--transparent"]
-            argv = ["acoord", str(source), "-o", str(png), *args, "--size", "192", "160"]
-            with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
-                main()
+            run_cli(source, "-o", png, *args, "--size", 192, 160)
             with Image.open(png) as im:
                 self.assertEqual(im.mode, "RGBA")
                 assert_same_render(im, render(atoms, **opts))

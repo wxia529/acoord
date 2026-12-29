@@ -1,22 +1,19 @@
 """Camera, real cell edges and image output for tilted wires and sheets."""
 
-import io
 import os
 import unittest
-from contextlib import redirect_stdout
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from io_checks import run_cli
 from render_checks import assert_same_render
 
 from acoord import Camera, load, render
 from acoord._framing import cell_edges, edges, nodes
-from acoord.cli import main
 
 
 def sample(rows):
@@ -67,12 +64,7 @@ class LowDimensionalViews(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "wire.extxyz"
             write(path, Atoms("He", positions=[[7, 2, 9]], cell=[0, 4, 0], pbc=[0, 1, 0]))
-            with (
-                patch("sys.argv", ["acoord", str(path), "--list-atoms"]),
-                redirect_stdout(io.StringIO()) as listing,
-            ):
-                main()
-            lines = listing.getvalue().splitlines()
+            lines = run_cli(path, "--list-atoms").splitlines()
             self.assertIn("x_A y_A z_A", lines[0])
             self.assertEqual(list(map(float, lines[1].split()[3:6])), [7, 2, 9])
 

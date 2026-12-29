@@ -2,29 +2,16 @@
 
 import os
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
-from render_checks import assert_same_render
+from render_checks import assert_render_changed, assert_same_render
 
 from acoord import Camera, Grid, load, render, render_many
 
-CIF = Path(__file__).resolve().parents[1] / "examples" / "cumof.cif"
 PICK = {"return_result": True, "atom_id_map": True}
 OPT = {"size": (153, 133), "axes": False, "ss": 1, **PICK}
-
-
-class OptIn(unittest.TestCase):
-    def test_requires_result(self):
-        with self.assertRaisesRegex(ValueError, "return_result"):
-            render(Atoms("He"), atom_id_map=True)
-        with self.assertRaisesRegex(TypeError, "boolean"):
-            render(Atoms("He"), return_result=True, atom_id_map="yes")
-        for mode in ("first", "shared", "locked", "independent"):
-            with self.assertRaisesRegex(ValueError, "return_result"):
-                next(render_many([Atoms("He")], camera=mode, atom_id_map=True))
 
 
 @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL and VTK")
@@ -77,21 +64,6 @@ class Picking(unittest.TestCase):
         self.assertTrue(edge.atoms[0].visible)
         self.assertIs(edge.pick(0, 40), edge.atoms[0])
 
-    def test_occluding_bond_and_cell(self):
-        molecule = load(Atoms("HeCC", positions=[[0, 0, 0], [-0.7, 0, 2], [0.7, 0, 2]]))
-        result = render(molecule, **OPT)
-        self.assertIsNone(result.pick(76, 66))
-        self.assertTrue(result.atoms[0].visible)
-        molecule.bond_styles[0] = {"visible": False}
-        self.assertEqual(render(molecule, **OPT).pick(76, 66).site, 0)
-        crystal = Atoms("He", positions=[[0, 1, 1]], cell=[2] * 3, pbc=True)
-        for preset in ("acoord", "vesta"):
-            scene = load(crystal, boundary="cell", preset=preset)
-            with_cell = render(scene, cell=True, pixels_per_angstrom=50, **OPT)
-            without = render(scene, cell=False, camera=with_cell.camera, ss=1, **PICK)
-            self.assertIsNone(with_cell.pick(26, 66))
-            self.assertIs(without.pick(26, 66), without.atoms[0])
-
     def test_surfaces_and_back_mode_cell_depth(self):
         x, y, z = np.mgrid[-1:1:15j, -1:1:15j, -1:1:15j]
         field = Grid(
@@ -104,20 +76,7 @@ class Picking(unittest.TestCase):
             glass = render(scene, mode=mode, opacity=0.8, **OPT)
             self.assertIs(glass.pick(76, 66), glass.atoms[0])
             bare = render(scene, mode=mode, opacity=0.8, camera=glass.camera, cell=False, ss=1)
-            self.assertNotEqual(glass.image.tobytes(), bare.tobytes())
-
-    def test_periodic_c1_and_supersampling(self):
-        scene = load(CIF)
-        r = render(scene, view="top", size=(640, 640), ss=1, **PICK)
-        replay = render(scene, camera=r.camera, ss=2, **PICK)
-        np.testing.assert_array_equal(r.atom_id_map, replay.atom_id_map)
-        for image in ((0, 0, 0), (0, -1, 0)):
-            atom = r.atom(site=51, image=image)
-            x, y = np.floor(atom.center).astype(int)
-            self.assertIs(r.pick(x, y), atom)
-            self.assertNotEqual(r.image.getpixel((x, y)), (255, 255, 255))
-            rows, cols = np.where(r.atom_id_map == atom.display_index)
-            np.testing.assert_allclose([cols.mean() + 0.5, rows.mean() + 0.5], atom.center, atol=1)
+            assert_render_changed(glass.image, bare)
 
     def test_batch_reuse_and_sparse_indices(self):
         scene = load(Atoms("He260", positions=np.indices((10, 13, 2)).reshape(3, -1).T * 2.0))

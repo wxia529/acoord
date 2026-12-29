@@ -1,19 +1,16 @@
 """Connected fragments follow topology. Coordination follows drawable bonds."""
 
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from ase.io import write
+from io_checks import run_cli
 
 from acoord import Style, load
-from acoord.cli import main
 
 
 def across_cell():
@@ -90,9 +87,7 @@ class GraphSelection(unittest.TestCase):
             write(xyz, molecule("H2O"))
             first = '{"site":1,"visible":false}'
             second = '{"fragment":[0,[0,0,0]],"coordination":[1,2],"scale":1.3}'
-            args = ["acoord", str(xyz), "--set", first, "--set", second, "--save-scene", str(out)]
-            with patch("sys.argv", args), redirect_stdout(io.StringIO()):
-                main()
+            run_cli(xyz, "--set", first, "--set", second, "--save-scene", out)
             self.assertEqual(load(out).rules[-1], {"index": [0, 2], "scale": 1.3})
 
     def test_long_cycle_needs_no_recursion_or_dense_matrix(self):

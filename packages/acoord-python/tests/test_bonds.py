@@ -222,7 +222,7 @@ class BondTests(unittest.TestCase):
         self.assertEqual(scene.bonds, [])
         self.assertEqual(scene.counts, (2, 2, 2))
 
-    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS"), "requires GL")
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires GL")
     def test_rendered_rule_and_explicit_edit(self):
         atoms = Atoms("He2", positions=[[0, 0, 0], [2, 0, 0]])
         options = {"size": (128, 96), "ss": 1, "axes": False}

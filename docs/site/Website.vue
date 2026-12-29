@@ -7,7 +7,7 @@ const repo = 'https://github.com/wxia529/acoord'
 const products = [
   { name:'Desktop', version:'0.3.0', path:'M2 4h20v14H2z M8 22h8 M12 18v4', text:'Preview surface terminations, place adsorbates and compare models side by side.', guide:'/desktop', action:'Downloads', url:repo+'/releases/tag/desktop-v0.3.0' },
   { name:'VS Code', version:'0.6.2', path:'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', text:'Edit inputs, measure bonds and step through a relaxation in your project folder.', guide:'/guide/getting-started', action:'Get VSIX', url:repo+'/releases/tag/v0.6.2' },
-  { name:'Python', version:'0.3.0', path:'M3 5l7 7-7 7 M12 19h9', text:'Calculate planar averages and automate consistent figures from ASE structures and scalar fields.', guide:'/python', action:'PyPI', url:'https://pypi.org/project/acoord/' }
+  { name:'Python', version:'0.3.1', path:'M3 5l7 7-7 7 M12 19h9', text:'Calculate planar averages and automate consistent figures from ASE structures and scalar fields.', guide:'/python', action:'PyPI', url:'https://pypi.org/project/acoord/' }
 ]
 </script>
 

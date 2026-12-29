@@ -92,7 +92,13 @@ class FigureExport(unittest.TestCase):
         layered = render_layers([scene], output)
         self.check_pdf(output, layered, 240)
         snapshot = self.folder / "scene.json"
-        result = render(scene, save_scene=snapshot, return_result=True)
+        tiff = self.folder / "space α" / "晶格.TIF"
+        result = render(scene, tiff, save_scene=snapshot, return_result=True)
+        with Image.open(tiff) as image:
+            self.assertEqual(image.mode, "RGBA")
+            self.assertEqual(image.size, result.camera.size)
+            self.assertEqual(image.info["dpi"], (240, 240))
+            self.assertEqual(image.tobytes(), result.image.tobytes())
         labeled = annotate(result, labels=[(0, "He", (52, 20))])
         self.assertNotEqual(labeled.tobytes(), result.image.tobytes())
         save_image(labeled, output)

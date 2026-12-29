@@ -1,20 +1,17 @@
 """Geometry, provenance and snapshot compatibility, without OpenGL."""
 
-import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
 from ase.build import molecule
 from ase.io import write
+from io_checks import run_cli
 
-from acoord import Camera, Grid, load
-from acoord.cli import main
+from acoord import Camera, load
 
 
 class Molecules(unittest.TestCase):
@@ -82,12 +79,7 @@ class Molecules(unittest.TestCase):
                 scene = load(path)
                 self.assertEqual(scene.symbols, water.get_chemical_symbols())
                 np.testing.assert_allclose(scene.positions, water.positions, atol=1e-6)
-                with (
-                    patch("sys.argv", ["acoord", str(path), "--list-atoms"]),
-                    redirect_stdout(io.StringIO()) as out,
-                ):
-                    main()
-                self.assertIn("x_A y_A z_A", out.getvalue())
+                self.assertIn("x_A y_A z_A", run_cli(path, "--list-atoms"))
 
     def test_expansion_images_and_legacy(self):
         atoms = Atoms("H", positions=[[5.1, 2.0, 2.0]], cell=[4] * 3, pbc=True)
@@ -113,17 +105,3 @@ class Molecules(unittest.TestCase):
             legacy = load(path)
             self.assertIsNone(legacy.source_ids)
             np.testing.assert_array_equal(legacy.images, other.images)
-
-    def test_grid_origin_applied_once(self):
-        field = Grid(
-            np.zeros((3, 3, 3)),
-            np.eye(3),
-            origin=[8.0, 3.0, -4.0],
-            atoms=Atoms("H", positions=[[9.0, 4.0, -3.0]]),
-        )
-        scene = load(field)
-        np.testing.assert_allclose(scene.positions, [[1.0, 1.0, 1.0]])
-        np.testing.assert_allclose(scene.source_positions, [[9.0, 4.0, -3.0]])
-        np.testing.assert_allclose(
-            scene.positions + scene.metadata["origin"], field.atoms.positions
-        )

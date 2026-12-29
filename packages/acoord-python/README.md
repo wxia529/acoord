@@ -1,4 +1,4 @@
-# ACoord 0.3.0
+# ACoord 0.3.1
 
 用 Python 或命令行把分子、晶体、轨迹与三维格点数据绘制成图。可直接传入 ASE Atoms，也可以读取结构文件。
 
@@ -67,7 +67,7 @@ render(scene, "vesta.png", preset="vesta", style="spacefill")
 
 ## 复现仓库中的示例
 
-Gallery 使用本仓库的默认深度雾化。已发布的 PyPI 0.3.0 尚未包含这个选项。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
+ACoord 0.3.1 默认开启与 Gallery 一致的深度雾化。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
 
 ```bash
 python -m pip install "./packages/acoord-python[iso,grids]"

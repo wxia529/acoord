@@ -30,7 +30,7 @@ class NativeTest(unittest.TestCase):
             path = Path(tmp) / "sample.RHO"
             for order in (">", "<"):
 
-                def record(fmt, *args):
+                def record(fmt, *args, order=order):
                     raw = struct.pack(order + fmt, *args)
                     tag = struct.pack(order + "i", len(raw))
                     return tag + raw + tag

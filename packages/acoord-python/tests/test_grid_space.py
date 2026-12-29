@@ -6,6 +6,7 @@ from dataclasses import replace
 
 import numpy as np
 from PIL import Image
+from render_checks import assert_render_changed, assert_same_render
 
 from acoord import Camera, Grid, RenderResult, render
 
@@ -103,5 +104,5 @@ class GridAlignment(unittest.TestCase):
         local = render(moved, camera=camera, **opts)
         aligned = render(moved, camera=base.camera_for_origin(moved.origin), **opts)
         image = base.composite(local, space="absolute")
-        self.assertEqual(image.tobytes(), base.composite(aligned, space="absolute").tobytes())
-        self.assertNotEqual(image.tobytes(), base.image.tobytes())
+        assert_same_render(image, base.composite(aligned, space="absolute"))
+        assert_render_changed(image, base.image)

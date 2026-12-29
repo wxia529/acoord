@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 from ase import Atoms
 from PIL import Image
-from render_checks import assert_same_render
+from render_checks import assert_render_changed, assert_same_render
 
 from acoord import Camera, Grid, load, render, render_layers
 
@@ -60,12 +60,12 @@ class LayerRendering(unittest.TestCase):
                 opts = {"camera": camera, "ss": ss, "transparent": transparent}
                 reference = render(pair(), **opts)
                 for order in ([front, back], [back, front]):
-                    with self.subTest(ss=ss, transparent=transparent):
+                    with self.subTest(ss=ss, transparent=transparent, front_first=order[0] is front):
                         assert_same_render(render_layers(order, **opts), reference)
         # The fast path still operates on final pixel-center depths.
         opts.update(depth_map=True, return_result=True)
         fast = render(front, **opts).composite(render(back, **opts))
-        self.assertNotEqual(fast.tobytes(), reference.tobytes())
+        assert_render_changed(fast, reference)
 
     def test_union_fit_single_axes_and_png(self):
         layers = [pair().style(site=i, visible=False) for i in (0, 1)]
@@ -99,7 +99,7 @@ class LayerRendering(unittest.TestCase):
         opts = {"camera": camera, "ss": 2, "cell": False, "transparent": True, "opacity": 0.5}
         for mode in ("back", "front"):
             image = render_layers([top, bottom], mode=mode, **opts)
-            np.testing.assert_array_equal(image, render(joint, mode=mode, **opts))
+            assert_same_render(image, render(joint, mode=mode, **opts))
             expected = 191 if mode == "back" else 128
             self.assertAlmostEqual(image.getpixel((75, 75))[3], expected, delta=1)
         offset = np.array([0.3125, -0.0875, 1.5])
@@ -107,7 +107,7 @@ class LayerRendering(unittest.TestCase):
         p, n, ids, color = bottom.surfaces[0]
         shifted = replace(bottom, surfaces=[(p + offset, n, ids, color)])
         absolute = render_layers([top, moved], space="absolute", **opts)
-        np.testing.assert_array_equal(absolute, render_layers([top, shifted], **opts))
+        assert_same_render(absolute, render_layers([top, shifted], **opts))
         local = render_layers([top, moved], space="scene", **opts)
-        self.assertNotEqual(absolute.tobytes(), local.tobytes())
+        assert_render_changed(absolute, local)
         self.assertIs(moved.surfaces[0][0], p)

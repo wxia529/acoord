@@ -64,8 +64,8 @@ class Presets(unittest.TestCase):
     def test_jmol_only_changes_color(self):
         vesta, jmol = get_preset("vesta"), get_preset("jmol")
         symbols = chemical_symbols[1:]
-        self.assertIs(jmol.material, vesta.material)
-        self.assertIs(jmol.radii, vesta.radii)
+        self.assertEqual(jmol.material, vesta.material)
+        self.assertEqual(jmol.radii, vesta.radii)
         np.testing.assert_array_equal(jmol.elements(symbols)[0], vesta.elements(symbols)[0])
         np.testing.assert_array_equal(jmol.elements(symbols)[1], get_preset("acoord").elements(symbols)[1])
         self.assertIsNone(jmol.spacefill(symbols))
@@ -90,7 +90,7 @@ class Presets(unittest.TestCase):
         preset = get_preset("acoord")
         self.assertEqual(set(preset.radii), set(chemical_symbols[1:]))
         np.testing.assert_array_equal(preset.spacefill(chemical_symbols[1:]), covalent_radii[1:119])
-        r, _ = preset.elements("H C N O S Ti Fe Cu Mo Au".split())
+        r, _ = preset.elements(["H", "C", "N", "O", "S", "Ti", "Fe", "Cu", "Mo", "Au"])
         self.assertEqual(preset.material.ball_scale, 1.0)
         np.testing.assert_array_equal(
             r, [.2288, .3608, .3476, .3432, .4444, .5236, .5104, .5280, .5412, .5632]

@@ -1,16 +1,13 @@
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from ase import Atoms
+from io_checks import run_cli
 
 from acoord import Grid, load
 from acoord.appearance import resolve
-from acoord.cli import main
 
 CRYSTAL = Path(__file__).resolve().parents[1] / "examples/1527821.cif"
 
@@ -18,7 +15,7 @@ CRYSTAL = Path(__file__).resolve().parents[1] / "examples/1527821.cif"
 class ImageTests(unittest.TestCase):
     def test_independent_style_and_boundary(self):
         scene = load(CRYSTAL)
-        key = dict(site=15, image=(-1, 0, 0))
+        key = {"site": 15, "image": (-1, 0, 0)}
         ids = scene.select(**key)
         self.assertEqual(len(ids), 1)
         self.assertGreater(len(scene.select(site=15)), 1)
@@ -73,11 +70,10 @@ class ImageTests(unittest.TestCase):
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "out.json"
-            args = ["acoord", str(CRYSTAL), "--boundary", "cell", "--list-atoms",
-                    "--add-image", "15", "-1", "0", "0", "--save-scene", str(path),
-                    "--set", '{"site":15,"image":[-1,0,0],"visible":false}']
-            with patch("sys.argv", args), redirect_stdout(io.StringIO()) as output:
-                main()
-            self.assertIn("image_a image_b image_c", output.getvalue())
+            output = run_cli(
+                CRYSTAL, "--boundary", "cell", "--list-atoms", "--add-image", 15, -1, 0, 0,
+                "--save-scene", path, "--set", '{"site":15,"image":[-1,0,0],"visible":false}',
+            )
+            self.assertIn("image_a image_b image_c", output)
             scene = load(path)
             self.assertFalse(resolve(scene, scene.view.style)[3][-1])
