@@ -481,11 +481,14 @@ def bounds(scene, pos, radii, visible, sticks, box, center, rot, view, frustum=N
         if frustum is not None:
             frustum.include(box)
     for vertices, *_ in scene.surfaces:
-        xy = (vertices - center) @ rot
-        if frustum is not None:
-            frustum.include(xy)
-        lo = np.minimum(lo, xy.min(axis=0, initial=np.inf))
-        hi = np.maximum(hi, xy.max(axis=0, initial=-np.inf))
+        # Limit temporary camera-space arrays for large meshes.
+        for start in range(0, len(vertices), 32768):
+            xy = (vertices[start:start + 32768] - center) @ rot
+            if frustum is not None:
+                frustum.include(xy)
+            # Reduce strided columns directly instead of many short XYZ rows.
+            lo = np.minimum(lo, [axis.min() for axis in xy.T])
+            hi = np.maximum(hi, [axis.max() for axis in xy.T])
     if not np.isfinite([lo, hi]).all():
         raise ValueError("Nothing visible")
     return lo, hi

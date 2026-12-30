@@ -88,6 +88,26 @@ print(r.atom_id_map[y, x], hit.display_index)
 acoord examples/cumof.cif -o cu.png --atom-id-map ids.npy --list-atoms
 ```
 
+## 独立曲面、线段与向量
+
+`Scene.from_surface` 可直接绘制三角网格，无需原子、晶胞或 VTK。坐标单位为 Å，三角索引从零开始。可用 `normals=` 提供法线，省略时按三角形绕序生成。独立曲面默认不透明，使用笛卡尔坐标并隐藏坐标轴。
+
+```python
+import numpy as np
+from acoord import Scene, render
+
+p = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]])
+s = Scene.from_surface(p, [[0, 1, 2], [0, 2, 3]], colors=(0.3, 0.7, 1), opacity=0.25)
+s.add_segments(p, np.roll(p, -1, axis=0), radius=0.025, colors=(0.2, 0.3, 0.5))
+s.add_vectors(p, [[0, 0, 1], [0, 0, 0.5], [0, 0, -1], [0, 0, -0.5]],
+              scale=0.8, colors=[(1, 0.3, 0.1)] * 2 + [(0.1, 0.4, 1)] * 2)
+render(s, "vectors.png", rotate=(55, 0, 20), projection="perspective")
+```
+
+两个方法也适用于 `load` 得到的场景。传入单个三元组或成对的 N×3 数组，使用场景局部坐标。颜色可为统一 RGB 或逐行 RGB，分量范围为 0 到 1。箭头终点为 `origins + scale * vectors`，默认倍率 1，杆半径默认 0.04 Å，短箭头会自动缩细。零长度行会跳过，其余行保留对应颜色。
+
+每次调用返回一张可用 `set_colors` 换色的批量曲面，全零时返回 `None`。这些几何不影响配位和成键。与分子叠加可用 `render_layers([molecule, s])`，不同原点按绝对位置对齐时指定 `space="absolute"`。需要深度或拾取图时，把几何添加到同一场景再调用 `render`。不透明面、线段和箭头写入深度，命中它们时原子编号为 −1，半透明面不阻挡拾取。
+
 ## 表面深度与合成
 
 `render` 和 `render_many` 在 `return_result=True` 时支持 `depth_map=True`。深度图和原子 ID 图可以独立请求，均默认关闭。同时请求时共用一次绘制，两张图使用相同的像素中心和遮挡规则。原子、键、晶胞和完全不透明的等值面都写入深度。半透明曲面、坐标轴和文字不写入深度。

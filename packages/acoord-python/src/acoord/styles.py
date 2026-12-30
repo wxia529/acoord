@@ -2,12 +2,14 @@
 
 import json
 from copy import deepcopy
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
 FORMAT = "acoord.style/2"
+PHASE_OPACITY = 0.75
 CATALOG = json.loads(Path(__file__).with_name("styles.json").read_text(encoding="utf8"))
 COMPONENTS = CATALOG["components"]
 VALIDATOR = Draft202012Validator(
@@ -205,6 +207,9 @@ class Style(_Section):
         payload = {"frozen": self.resolve()} if frozen or self._frozen else {"changes": self.diff()}
         return dict(format=FORMAT, name=self.name, extends=self._name, **payload)
 
+    def _uses_phase_default(self):
+        return not self._frozen and "opacity" not in self._changes.get("isosurface", {})
+
     def save(self, path, *, frozen=False):
         Path(path).write_text(
             json.dumps(self.document(frozen=frozen), indent=2, allow_nan=False) + "\n", encoding="utf8"
@@ -232,7 +237,6 @@ def rgb(value):
 
 def apply(scene, values):
     """Build a transient display view; never rewrite the source or its topology."""
-    from dataclasses import replace
 
     import numpy as np
 
@@ -291,10 +295,15 @@ def surface_layers(scene, values, opacity, recolor):
     for r in layers:
         if "index" in r and r["index"] >= len(scene.surfaces):
             raise ValueError("Unknown surface index")
-    for i, (p, n, idx, color) in enumerate(scene.surfaces):
-        automatic = scene.surface_signs[i] if scene.surface_signs else None
-        sign = scene.mesh_signs[i] if scene.mesh_signs else automatic
+    for i, surface in enumerate(scene.surfaces):
+        mesh = surface._mesh
+        p, n, idx, color = mesh
+        sign = mesh.sign
         params = values["isosurface"].copy()
+        if mesh.phase and scene._phase_default:
+            params["opacity"] = PHASE_OPACITY
+        if mesh.opacity is not None:
+            params["opacity"] = mesh.opacity
         for r in layers:
             if r.get("index", i) == i and r.get("sign", sign) == sign:
                 params.update(r)
@@ -304,6 +313,6 @@ def surface_layers(scene, values, opacity, recolor):
             continue
         if "color" in params:
             color = rgb(params["color"])
-        elif automatic and recolor:
+        elif mesh.automatic and recolor:
             color = rgb(params["colors"][sign])
-        yield (p, n, idx, color), params
+        yield replace(mesh, data=(p, n, idx, color)), params

@@ -13,6 +13,8 @@ from .appearance import View
 from .backend import BACKENDS, doctor
 from .presets import DEFAULT_PRESET, list_presets
 
+_PHASE_INPUTS = ("phase", "imag", "imag_channel", "kpoint")
+
 
 def _outputs(a):
     """Check all requested files before opening the first input or destination."""
@@ -60,6 +62,7 @@ def _outputs(a):
         *input_paths(a.add),
         *input_paths(a.subtract),
         *input_paths(getattr(a, "potential", None)),
+        *input_paths(getattr(a, "imag", None)),
     )
     outputs = (
         (a.output, IMAGE_SUFFIXES),
@@ -147,6 +150,14 @@ def _scene_options(a):
         raise ValueError("Use --config without --preset")
     if hasattr(a, "iso") and a.levels:
         raise ValueError("Choose --iso or --levels")
+    if hasattr(a, "phase"):
+        if not hasattr(a, "iso") and not a.levels:
+            raise ValueError("--phase requires an amplitude threshold via --iso or --levels")
+        for key in ("potential", "unit", "limit", "sign", "colors", "add", "subtract"):
+            if getattr(a, key, None) is not None:
+                raise ValueError(f"--{key} cannot be combined with --phase")
+    elif any(hasattr(a, key) for key in _PHASE_INPUTS):
+        raise ValueError("--imag, --imag-channel and --kpoint require --phase")
     if (
         not hasattr(a, "iso")
         and not a.levels
@@ -262,7 +273,19 @@ def main():
     )
     source = p.add_argument_group("structure input", argument_default=argparse.SUPPRESS)
     source.add_argument("--boundary", choices=["complete", "closed", "cell"])
-    source.add_argument("--iso", type=float, help="Magnitude of signed density contours")
+    source.add_argument("--iso", type=float, help="Density magnitude or |ψ| threshold with --phase")
+    source.add_argument(
+        "--phase", action="store_true",
+        help="Color |ψ| by phase (E3, default opacity 0.75). Use --iso or --levels in input units",
+    )
+    source.add_argument("--imag", type=Path, help="Imaginary grid file for --phase (input is real)")
+    source.add_argument(
+        "--imag-channel", help="Imaginary channel in the input or --imag file for --phase"
+    )
+    source.add_argument(
+        "--kpoint", nargs=3, type=float, metavar=("KA", "KB", "KC"),
+        help="Fractional reciprocal coordinates of a full Bloch wave for --phase (default Γ)",
+    )
     source.add_argument(
         "--unit",
         choices=["bohr", "angstrom"],
@@ -394,7 +417,8 @@ def main():
         or a.format
         or a.levels
         or any(
-            k in vars(a) for k in ("iso", "unit", "channel", "potential", "limit", "sign", "colors")
+            k in vars(a)
+            for k in ("iso", "unit", "channel", "potential", "limit", "sign", "colors", *_PHASE_INPUTS)
         )
     ):
         p.error(
@@ -414,14 +438,14 @@ def main():
 
     processed = None
     if a.subtract or a.add or a.resample or grid_only:
-        from .grid_io import channel, read_grids, write_grid
+        from .grid_io import channel, load_field, read_grids, write_grid
 
         try:
             if not grid_only and not hasattr(a, "iso") and not a.levels:
                 p.error("Choose --convert, --iso, --levels, --miller, --volume or --average")
-            field = channel(
-                read_grids(a.input, format=a.format, dataset=a.dataset),
-                getattr(a, "channel", None),
+            field = load_field(
+                a.input, key=getattr(a, "channel", None), format=a.format, dataset=a.dataset,
+                **supplied(("imag", "imag_channel")),
             )
             if a.subtract or a.add:
                 field = field.combine(
@@ -429,7 +453,7 @@ def main():
                     factor=1.0 if a.add else -1.0,
                 )
             if a.resample:
-                field = field.resample(a.resample)
+                field = field.resample(a.resample, **supplied(("kpoint",)))
             if a.average:
                 curves = field.averages("abc".index(a.average), 1 if a.window is None else a.window)
             if a.volume:
@@ -501,6 +525,7 @@ def main():
                 "sign",
                 "limit",
                 "colors",
+                *_PHASE_INPUTS,
             )
         )
         if a.format:
@@ -508,7 +533,7 @@ def main():
         if a.dataset:
             inputs["dataset"] = a.dataset
         if processed is not None:
-            for key in ("format", "channel", "dataset"):
+            for key in ("format", "channel", "dataset", "imag", "imag_channel"):
                 inputs.pop(key, None)  # The processed grid already has one decoded channel.
         if a.id_key:
             inputs["id_key"] = a.id_key

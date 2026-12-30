@@ -213,6 +213,8 @@ def render(
     The default is view="top", projection="orthographic". For perspective,
     fov is the vertical angle in degrees and pixels_per_angstrom measures
     scale on the camera center plane. Automatic framing fits visible geometry.
+    For wavefunctions, phase=True colors the |ψ|=iso surface by phase with
+    default opacity 0.75. Pass phase_cmap for custom RGB. See load() for details.
 
     With return_result=True, atom_id_map and depth_map independently request
     opaque pixel-center hits. Depth is in Å, positive away from the camera
@@ -280,10 +282,10 @@ def render_layers(
     if not all(isinstance(scene, Scene) for scene in scenes):
         raise TypeError("render_layers expects Scene objects. Use load() for each layer.")
     base = scenes[0]
-    origin = np.asarray(base.metadata.get("origin", (0, 0, 0)), float)
+    origin = base.absolute_positions((0, 0, 0))
     extra = []
     for scene in scenes[1:]:
-        delta = np.asarray(scene.metadata.get("origin", (0, 0, 0)), float) - origin
+        delta = scene.absolute_positions((0, 0, 0)) - origin
         if delta.any():
             if space is None:
                 raise ValueError("Different grid origins: choose space='scene' or space='absolute'")
@@ -291,7 +293,7 @@ def render_layers(
                 scene = replace(
                     scene,
                     positions=scene.positions + delta,
-                    surfaces=[(p + delta, n, ids, rgb) for p, n, ids, rgb in scene.surfaces],
+                    surfaces=[m._mesh.shifted(delta) for m in scene.surfaces],
                 )
         extra.append(scene)
     with _session(backend) as acquire:
@@ -344,7 +346,11 @@ def _render(
             output = validate_output(output)
         if save_scene is not None and Path(save_scene).suffix.lower() != ".json":
             raise ValueError("Choose a separate .json scene output")
-        inputs = input_paths(source, options.get("format")) + input_paths(options.get("potential"))
+        inputs = (
+            input_paths(source, options.get("format"))
+            + input_paths(options.get("potential"))
+            + input_paths(options.get("imag"))
+        )
         check_paths(inputs, (output, save_scene))
     projection_override = pixels_per_angstrom is not None or bool(
         options.keys() & View.PROJECTION_KEYS

@@ -2,7 +2,78 @@
 
 Python 包负责结构语义、物理比例、最终投影和连续渲染。用户或 Agent 可用同一套公开接口叠加标注、拼图和编码。保持单图 API、现有三套预设及晶体选择语义，不增加工程文件、常驻服务或依赖 Agent 的流程。版本和正式发布独立授权。
 
-## 当前计划 · 科研可靠性与导出质量
+## 当前计划 · Python 曲面与自定义绘图接口
+
+**目标**　用户拿到 NumPy 数组后，能自己完成一种 ACoord 从未内置过的科研着色。以同一个波函数曲面为例，提取一次网格，先画 E3，再改成 HSV，最后用另一份格点着色。三次绘图共用几何、相机和光照。
+
+**范围**　P0 六项、P1 五项和 P2 四项均已在 Python 开发版完成。已有的 `phase=True`、`--phase`、`phase_colors`、`Grid.sample`、`Style.layer` 和 `render_layers` 是起点。只涉及 Python 包，沿用 NumPy、现有渲染器和可选依赖。保留简单调用和旧四元组脚本。暂缓插件注册、可执行配置、自定义着色器和项目管理。
+
+### P0 · 先修复数据与场景一致性（6 项）
+
+已完成。旧四元组调用仍可使用，曲面数据只读。修改时替换相应四元组。回归用例见 [test_surfaces.py](tests/test_surfaces.py) 和 [test_phase.py](tests/test_phase.py)。
+
+| 编号 | 工作 | 验收条件 |
+|---|---|---|
+| P0-1 | 统一曲面与样式信息 | 每个曲面同时保存几何、正负号、颜色来源和可选局部设置。旧式整表赋值、按索引替换和 `append` 经过同一入口。向有正负面的场景追加第三张自定义面后能绘制、换预设和保存，原两面的符号与顺序不变。非法输入在修改前报错 |
+| P0-2 | 隔离派生场景 | `with_preset()` 返回独立的曲面集合。替换、追加、修改颜色都不影响原图。共享只读大数组，修改时只替换受影响的数据。测试原场景、两个派生场景和重复晶胞 |
+| P0-3 | 保护显式颜色与局部不透明度 | 切换预设只重配自动颜色。显式 RGB、势能映射、相位及自定义配色均保留。自定义着色后清除失效的 E3 标记。默认 0.75 仅用于相位面，同场景普通 ACoord 面仍为 0.40。验证显式风格、单层规则、渲染参数的覆盖顺序 |
+| P0-4 | 让手工曲面可重放 | 无晶胞分子、一维链和二维片层附加三角网格后，均可 `save → load → render`，不补虚构晶胞。旧快照可读。校验形状、有限值、三角索引及颜色范围。损坏的网格指出具体曲面和字段 |
+| P0-5 | 统一格点与曲面坐标转换 | 集中处理场景局部坐标、绝对笛卡尔坐标与 Å 单位。绝对位置等于曲面局部顶点加所属场景原点。用不同原点、步长和斜晶格的解析线性场核对插值，防止重复平移。开放轴越界可识别 |
+| P0-6 | 补齐 Bloch 跨胞截取 | `Grid.window(start, stop, kpoint=...)` 按每个采样点的整数晶格平移 n 乘 `exp(2πi k·n)`，保留原子镜像和新原点。覆盖负向截取、多胞、斜胞、部分周期和 Γ 点。用 k=(¼,0,0) 独立核对 ±i、−1、四胞回绕，并和 `sample`、`resample`、`repeat` 交叉验证 |
+
+主要改动集中在 [_surfaces.py](src/acoord/_surfaces.py)、[scene.py](src/acoord/scene.py)、[styles.py](src/acoord/styles.py)、[snapshot.py](src/acoord/snapshot.py) 和 [grid.py](src/acoord/grid.py)。P0-1 为 P0-2 至 P0-4 提供统一的数据来源。P0-5 与 P0-6 可独立验证。
+
+### P1 · 公开曲面与任意格点着色（5 项）
+
+**核心交付**　以下脚本只依赖公开 API。假定 `wave` 是复数格点，`field` 是覆盖曲面的另一份实数格点，两个配色函数由用户提供。
+
+```python
+scene = acoord.load(wave, phase=True, iso=0.02)
+surface = scene.surfaces[0]
+frame = acoord.render(scene, "e3.png", return_result=True)
+
+angles = np.angle(surface.sample(wave))
+surface.set_colors(my_hsv(angles))
+acoord.render(scene, "hsv.png", camera=frame.camera)
+
+values = surface.sample(field)
+surface.set_colors(my_colormap(values))
+acoord.render(scene, "field.png", camera=frame.camera)
+```
+
+| 编号 | 已实现接口 | 验收条件 |
+|---|---|---|
+| P1-1 | `acoord.Surface`、`scene.surfaces[i]` | 公开 `vertices`、`normals`、`faces`、`colors`、`sign`。能查看已知的阈值及镜像，外部网格未知信息留空。旧式 `p, n, f, rgb = surface` 和四元组写入继续工作。读取属性不复制整张网格 |
+| P1-2 | `scene.add_surface(vertices, faces, *, normals=None, colors, opacity=None, space="scene")` | 返回新增曲面。接受 N×3 顶点、M×3 整数三角索引、可选 N×3 法线以及单色或逐顶点 RGB。缺少法线时按三角面绕序计算。明确处理退化面和越界索引。外部网格不依赖 VTK，传入绝对坐标仅转换一次 |
+| P1-3 | `surface.set_colors(rgb)` | 支持长度 3 或 N×3 的有限浮点 RGB，范围 [0,1]。校验失败保留旧图。连续换色保持顶点、索引、法线、相机和局部材质不变。保存后无需原始配色函数即可重绘 |
+| P1-4 | `surface.sample(grid, *, kpoint=None)` 和 `potential=Grid` | 每个顶点返回一个实数或复数，顺序对应顶点，默认按绝对位置采样。遵循 `Grid.sample` 的开放轴 NaN 语义，直接绘制势能时对覆盖不足报错。支持不同分辨率和原点。势能传文件与传相同 Grid 的结果一致 |
+| P1-5 | `load(..., phase=True, phase_cmap=fn)` 与 `render(..., phase_cmap=fn)` | 回调批量接收一维弧度数组，范围 [−π,π)，返回 N×3 RGB。先应用跨胞相位再调用回调。默认使用 `acoord.phase_colors`。验证 ±π 色环接缝、多阈值、重复晶胞和非法返回值。CLI 继续使用数据参数，JSON 只存计算结果 |
+
+**P1 验收**　用公开接口完成上面的三张图，验证等值面仅提取一次。另用外部三角网格复现原始四元组脚本，比较实际画面。对氢原子三种轨道、苯、一维碳链和石墨烯，在同一数据、相机、原子光照尺度与晶胞显示条件下比较默认 E3 和显式 E3 回调。自定义 HSV 和第二标量场应产生可辨识的变化，且顶点值与独立计算一致。
+
+### P2 · 通用几何、矢量场与图层（4 项）
+
+线段和箭头每批生成一张曲面，共用 P1 的取景、材质和快照。用户负责计算物理量及筛选数据，ACoord 负责空间关系与绘制。
+
+| 编号 | 已实现接口 | 验收条件 |
+|---|---|---|
+| P2-1 | `Scene.from_surface(...)` | 用一张外部三角网格建立无原子、无晶胞的独立场景。验证偏离原点的平面与封闭曲面可自动取景、锁定相机、透视投影、保存和重放。单位沿用 Å，无需占位原子 |
+| P2-2 | `scene.add_segments(starts, ends, *, radius, colors)` | 批量绘制空间线段，可组合晶向、路径和多面体棱边。按 Å 指定半径，支持统一颜色或逐段颜色。线段不进入化学键或配位统计。测试斜向、零长度和前后遮挡 |
+| P2-3 | `scene.add_vectors(origins, vectors, *, scale, colors)` | 用起点加缩放后的向量确定箭头终点，保留模长关系，跳过零向量且颜色索引不错位。可从原子位置或任意采样点出发。用合成自旋和位移场验证方向、比例及旋转后的投影 |
+| P2-4 | 复用 `render_layers` 和现有深度接口 | 同一相机叠加分子、曲面、线段与箭头，验证跨原点对齐、透明混合与前后遮挡。单场景不透明几何写入深度，命中非原子时原子 ID 为 −1。半透明面沿用现有拾取规则。按批绘制，记录 100、10000 个向量的耗时与峰值内存，不设跨机器固定耗时门槛 |
+
+**P2 验收**　见 [test_geometry.py](tests/test_geometry.py) 和[合成文档](../../docs/python/pixels.md)。批量箭头沿用原三角面与法线。网格分块构建，取景和上传限制临时数组大小。全部曲面都不透明时，默认背面模式保留原光照并直接取最近的可见片元。半透明混合仍按深度逐层绘制。
+
+用 [benchmark_vectors.py](examples/benchmark_vectors.py) 的同一场景测量，Linux EGL，800 × 600，ss=1。优化前后交替运行，每组 5 个独立进程取中位数。首帧含创建 GL 上下文，不含网格构建和写盘。峰值 RSS 含 Python 和驱动，不含独立显存。数据仅用于本机对比。
+
+| 箭头 | 网格构建（前 → 后） | 首帧渲染（前 → 后） | 峰值 RSS（前 → 后） |
+|---:|---:|---:|---:|
+| 100 | 2.10 → 2.03 ms | 219 → 174 ms | 228.1 → 224.8 MiB |
+| 10,000 | 70.72 → 48.73 ms | 1,061 → 424 ms | 370.9 → 322.1 MiB |
+
+两种数量各对比默认正交、VESTA 透视和半透明场景，颜色、深度和原子编号图逐像素一致。复测可分别运行 `python examples/benchmark_vectors.py 100 --backend egl` 和 `python examples/benchmark_vectors.py 10000 --backend egl`，加 `--png out.png` 可保存图像。
+
+## 已完成 · 科研可靠性与导出质量
 
 本轮优先修复会改变科学结果、丢失输入或让重绘失真的问题。沿用现有 Python API、CLI、JSON 格式和依赖。后续功能按使用价值排期，保留轻量的标注和组图接口。
 
@@ -72,7 +143,7 @@ Linux、Python 3.10.12、EGL 和 Mesa llvmpipe 上单独安装 wheel，开启 Op
 - 使用改动前后的安装包分别渲染 CuMOF 的三种预设与两种模型、水分子和合成等值面，共八组。360 × 320、2× 采样下，相机、RGBA、深度和原子 ID 全部一致。重放之前的 900 × 800 CuMOF 场景，PNG 逐字节相同。
 - 用两个独立进程渲染 160 × 120 的水分子序列，逐帧保存 PNG，并回读深度和原子 ID，合计每帧 153600 字节。100 帧与 1000 帧的进程峰值分别为 219.0 和 218.5 MiB，首帧之后平均 27.4 和 26.1 ms/帧。这组数据只用于本机对照，自动回归检查资源复用与释放，不设固定耗时门槛。
 
-## 上一轮 · 科研绘图基础
+## 已完成 · 科研绘图基础
 
 ### 消融后的取舍
 

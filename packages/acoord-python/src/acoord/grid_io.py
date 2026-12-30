@@ -257,6 +257,8 @@ def write_grid(path, grid):
                 unit=grid.unit,
             )
         return
+    if np.iscomplexobj(grid.values):
+        raise ValueError("Write complex grids to .h5 or export real and imaginary parts separately")
     if fmt not in (".cube", ".dx", ".xsf"):
         raise ValueError("Choose .cube, .dx, .xsf or .h5")
     shape = np.array(grid.values.shape)
@@ -310,3 +312,30 @@ def channel(grids, key=None):
     if not grids or (key is not None and key not in grids):
         raise ValueError(f"Available channels: {', '.join(grids)}")
     return grids[key] if key is not None else next(iter(grids.values()))
+
+
+def load_field(source, *, key=None, format=None, dataset=None, imag=None, imag_channel=None):
+    """Select a field, optionally pairing two real channels on the same grid."""
+    if isinstance(source, Grid):
+        field = source
+        grids = None
+    else:
+        grids = read_grids(source, format=format, dataset=dataset)
+        field = channel(grids, key)
+    if imag is None and imag_channel is None:
+        return field
+    if imag is None:
+        if grids is None:
+            raise ValueError("imag_channel requires a file containing the imaginary part")
+        other = channel(grids, imag_channel)
+        if other is field:
+            raise ValueError("Choose distinct real and imaginary channels")
+    elif isinstance(imag, Grid):
+        if imag_channel is not None:
+            raise ValueError("Imaginary Grid already loaded, omit imag_channel")
+        other = imag
+    else:
+        other = channel(read_grids(imag), imag_channel)
+    if np.iscomplexobj(field.values) or np.iscomplexobj(other.values):
+        raise ValueError("Supply one complex grid or two real grids for phase")
+    return field.combine(other, factor=1j)
