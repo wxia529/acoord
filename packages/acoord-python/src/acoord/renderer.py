@@ -66,6 +66,17 @@ def _depth_weights(pos, visible, config):
     return weights
 
 
+def _corner_groups(groups, upper):
+    """Conservatively bound orthographic instances by their transformed unit cubes."""
+    for items, gloss, sphere in groups:
+        if len(items):
+            data = np.asarray(items, dtype="f")
+            # Both the unit sphere and the rod (local z in [0, 1]) fit [-1, 1]³.
+            reach = np.abs(data[:, 3:12].reshape(-1, 3, 3)[:, :, :2]).sum(axis=1)
+            items = data[np.all(data[:, :2] - reach <= upper, axis=1)]
+        yield items, gloss, sphere
+
+
 def _objects(
     scene, pos, radii, box, sticks, show_cell, colors, visible, cell_edges=None, config=None, weights=None
 ):
@@ -477,25 +488,41 @@ def _render(
             weights=None if picking else weights,
         )
 
-    def draw(fit):
+    # Standard opaque passes can render just the compass corner with the
+    # original viewport. Object transforms and AO inputs stay in scene space.
+    can_probe = standard and not layers and not overlays and axes and auto_fit
+    cached_groups = None
+
+    def draw(fit, output=size):
+        nonlocal cached_groups
         factor = base_factor * fit / 90 if fit != 90 else base_factor
         scale = (factor / w, factor / h, -1 / half_depth)
         inverse_distance = (factor / 2) / frustum.focal if frustum is not None else 0.0
         ctx = acquire()
         with ctx:
             ctx.gc()
-            dims = (w * ss, h * ss)
+            dims = (output[0] * ss, output[1] * ss)
             if max(dims) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
                 raise ValueError("Reduce size or ss for this GPU")
-            target = ctx.extra.get("target")
+            key = "target" if output == size else "axes_target"
+            target = ctx.extra.get(key)
             if target is None or target.size != dims:
                 target = ctx.framebuffer([ctx.texture(dims, 4)], ctx.depth_texture(dims))
-                ctx.extra["target"] = target
-            target.viewport = (0, 0, *dims)
+                ctx.extra[key] = target
+            target.viewport = (0, 0, w * ss, h * ss)
             ctx.depth_func = "<"
             target.use()
             target.clear(*(v / 255 for v in clear[:3]), 0 if view.transparent else 1)
             ctx.enable_only(gl.DEPTH_TEST)
+            groups = objects(factor / 2)
+            if can_probe:
+                if cached_groups is None:
+                    cached_groups = list(groups)
+                groups = cached_groups
+                if output != size and frustum is None:
+                    # Leave a pixel for rasterization and float rounding.
+                    upper = (2 * (np.asarray(output) + 1) - size) / factor
+                    groups = _corner_groups(groups, upper)
             program = _paint(
                 ctx,
                 scale,
@@ -505,7 +532,7 @@ def _render(
                 pos,
                 radii,
                 visible,
-                objects(factor / 2),
+                groups,
                 _lighting,
                 inverse_distance=inverse_distance,
             )
@@ -562,7 +589,7 @@ def _render(
             mode = "RGBa" if view.transparent else "RGB"
             im = Image.frombytes(mode, dims, target.read(components=len(mode)), "raw", mode, 0, -1)
         if ss > 1:
-            im = im.resize(size, Image.Resampling.LANCZOS)
+            im = im.resize(output, Image.Resampling.LANCZOS)
         if view.transparent:
             im = im.convert("RGBA")
             if ss > 1:
@@ -586,6 +613,7 @@ def _render(
             config=config["axes"],
             labels="xyz" if scene.molecular else "abc",
             placement=True,
+            probe=draw if can_probe else None,
         )
         if auto_fit:
             offset = pan
