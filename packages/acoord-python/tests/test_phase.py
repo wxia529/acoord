@@ -5,14 +5,16 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from io_checks import assert_cli_error, run_cli
 from PIL import Image
-from render_checks import assert_render_changed, assert_same_render
+from render_checks import assert_render_changed
 
 from acoord import Grid, Style, load, phase_colors, read_grids, render, write_grid
 from acoord._views import _prepare
+from acoord.renderer import save_image
 
 
 class PhaseTests(unittest.TestCase):
@@ -146,35 +148,61 @@ class PhaseRendering(unittest.TestCase):
             re, im, out, saved = [Path(folder) / f for f in ("r.cube", "i.cube", "x.png", "x.json")]
             write_grid(re, replace(g, values=psi.real))
             write_grid(im, replace(g, values=psi.imag))
-            run_cli(
-                re,
-                "--phase",
-                "--imag",
-                im,
-                "--iso",
-                0.25,
-                "--size",
-                *opts["size"],
-                "--ss",
-                1,
-                "--no-cell",
-                "--no-axes",
-                "--save-scene",
-                saved,
-                "-o",
-                out,
-            )
+            with patch("acoord.renderer.save_image", wraps=save_image) as save:
+                run_cli(
+                    re,
+                    "--phase",
+                    "--imag",
+                    im,
+                    "--iso",
+                    0.25,
+                    "--size",
+                    *opts["size"],
+                    "--ss",
+                    1,
+                    "--no-cell",
+                    "--no-axes",
+                    "--save-scene",
+                    saved,
+                    "-o",
+                    out,
+                )
+            with Image.open(out) as image:
+                cli = np.array(image)
+                np.testing.assert_array_equal(cli, save.call_args.args[0])
             scene = load(saved)
             self.assertEqual(scene.metadata["phase"]["palette"], "E3")
+            # CUBE stores 15 significant digits. Check the round trip separately
+            # and give every draw the same samples near the phase discontinuity.
+            real = read_grids(re)["0"]
+            psi_disk = real.values + 1j * read_grids(im)["0"].values
+            np.testing.assert_allclose(psi_disk, psi, rtol=1e-14, atol=0)
+            g = replace(real, values=psi_disk)
+            direct = load(g, phase=True, iso=0.25)
+            self.assertEqual(len(scene.surfaces), 1)
+            for original, restored in zip(direct.surfaces[0], scene.surfaces[0], strict=True):
+                np.testing.assert_array_equal(original, restored)
             native = render(g, phase=True, iso=0.25, **opts)
-            with Image.open(out) as image:
-                assert_same_render(native, image)
-            assert_same_render(native, render(scene))
+            self.assertEqual(scene.view, direct.view.updated(**opts))
+            np.testing.assert_equal(_prepare(scene)[-1][0][1], _prepare(direct)[-1][0][1])
+            replay = render(scene)
         # Compare to ordinary contours with the experiment's per-vertex colors.
-        reference = load(replace(g, values=abs(psi)), iso=0.25, sign="positive")
+        reference = load(replace(g, values=abs(g.values)), iso=0.25, sign="positive")
         p, n, ids, _ = reference.surfaces[0]
         reference.surfaces = [(p, n, ids, phase_colors(np.angle(g.sample(p))))]
-        assert_same_render(native, render(reference, opacity=0.75, **opts))
+        manual = render(reference, opacity=0.75, **opts)
+        # Independent transparent draws can vary in shading on macOS. Require
+        # identical coverage and sub-level mean error on the surface alone.
+        rgb = np.asarray(native, dtype=np.int16)
+        mask = np.any(rgb != 255, axis=-1)
+        self.assertTrue(mask.any())
+        for name, frame in (("cli", cli), ("snapshot", replay), ("manual", manual)):
+            with self.subTest(frame=name):
+                other = np.asarray(frame)
+                np.testing.assert_array_equal(mask, np.any(other != 255, axis=-1))
+                delta = np.abs(rgb[mask] - other[mask])
+                self.assertLess(delta.mean(), 0.25)
+                self.assertLessEqual(delta.max(), 32)
         assert_render_changed(native, render(reference, **opts))
         for preset in ("acoord", "vesta", "jmol"):
             other = scene.with_preset(preset)
