@@ -166,12 +166,22 @@ class PhaseRendering(unittest.TestCase):
             )
             scene = load(saved)
             self.assertEqual(scene.metadata["phase"]["palette"], "E3")
+            # CUBE stores 15 significant digits. Check the round trip separately
+            # and give every draw the same samples near the phase discontinuity.
+            real = read_grids(re)["0"]
+            psi_disk = real.values + 1j * read_grids(im)["0"].values
+            np.testing.assert_allclose(psi_disk, psi, rtol=1e-14, atol=0)
+            g = replace(real, values=psi_disk)
+            direct = load(g, phase=True, iso=0.25)
+            self.assertEqual(len(scene.surfaces), 1)
+            for original, restored in zip(direct.surfaces[0], scene.surfaces[0], strict=True):
+                np.testing.assert_array_equal(original, restored)
             native = render(g, phase=True, iso=0.25, **opts)
             with Image.open(out) as image:
                 assert_same_render(native, image)
             assert_same_render(native, render(scene))
         # Compare to ordinary contours with the experiment's per-vertex colors.
-        reference = load(replace(g, values=abs(psi)), iso=0.25, sign="positive")
+        reference = load(replace(g, values=abs(g.values)), iso=0.25, sign="positive")
         p, n, ids, _ = reference.surfaces[0]
         reference.surfaces = [(p, n, ids, phase_colors(np.angle(g.sample(p))))]
         assert_same_render(native, render(reference, opacity=0.75, **opts))
