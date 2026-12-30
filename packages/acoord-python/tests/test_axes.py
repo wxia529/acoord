@@ -3,8 +3,10 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from ase import Atoms
 from PIL import Image, ImageChops
 from render_checks import assert_render_changed, assert_same_render
 
@@ -29,14 +31,16 @@ class Axes(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "needs OpenGL")
     def test_shared_axes_and_independent_cell(self):
-        scene = load(CIF).configure(size=(464, 362))
+        # Leave the compass corner clear for all three cell styles.
+        crystal = Atoms("He", positions=[[2, 4, 2]], cell=[4, 8, 4], pbc=True)
+        scene = load(crystal).configure(size=(464, 362), ss=1)
         corner = (0, 262, 100, 362)
         reference = None
         hidden = {}
         for preset in list_presets():
             for cell in ((True, False) if preset == "acoord" else (True,)):
                 with self.subTest(preset=preset, cell=cell):
-                    opts = {"preset": preset, "cell": cell, "ss": 2 if preset == "acoord" else 1}
+                    opts = {"preset": preset, "cell": cell}
                     default = render(scene, **opts)
                     assert_same_render(default, render(scene, axes=True, **opts))
                     bare = render(scene, axes=False, **opts)
@@ -51,6 +55,51 @@ class Axes(unittest.TestCase):
                     assert_same_render(delta, reference)
         assert_render_changed(hidden["acoord", True], hidden["acoord", False])
         self.assertIsNone(scene.view.axes)
+
+    @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "needs OpenGL")
+    def test_corner_retries_match_full_frame_search(self):
+        crystal = Atoms("He2", positions=[[0, 0, 2], [6, 6, 2]], cell=[6, 6, 4], pbc=True)
+        scene = load(crystal).configure(size=(160, 160), axes=True)
+
+        def measure(use_probe, opts):
+            full = []
+
+            def record(draw, *args, **kwargs):
+                def counted(fit):
+                    full.append(fit)
+                    return draw(fit)
+
+                if not use_probe:
+                    kwargs.pop("probe", None)
+                return fixed_axes(counted, *args, **kwargs)
+
+            with patch("acoord._framing.fixed_axes", record):
+                return render(scene, **opts), len(full)
+
+        for transparent, ss in ((False, 2), (True, 3)):
+            with self.subTest(transparent=transparent):
+                opts = {"transparent": transparent, "ss": ss, "return_result": True}
+                expected, baseline = measure(False, opts)
+                actual, optimized = measure(True, opts)
+                self.assertLess(optimized, baseline)
+                self.assertEqual(actual.camera.to_dict(), expected.camera.to_dict())
+                assert_same_render(actual.image, expected.image)
+
+    def test_blocked_corner_retains_last_full_frame(self):
+        calls = []
+
+        def draw(fit):
+            calls.append(fit)
+            return Image.new("RGB", (256, 256), "black")
+
+        def probe(fit, size):
+            return Image.new("RGB", size, "black")
+
+        image, fit, offset = fixed_axes(
+            draw, np.eye(3), (256, 256), "white", True, placement=True, probe=probe
+        )
+        self.assertEqual(calls, [90, 50])
+        self.assertEqual((image.size, fit, offset), ((256, 256), 50, (0, 0)))
 
     def test_minimum_two_axis_pan(self):
         delta = Image.new("RGB", (724, 724))

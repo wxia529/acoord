@@ -1,4 +1,4 @@
-"""Scalar fields on affine lattices. Cartesian lengths are in Å."""
+"""Real and complex fields on affine lattices. Cartesian lengths are in Å."""
 
 from dataclasses import dataclass, replace
 from itertools import product
@@ -27,7 +27,7 @@ class Grid:
         if (
             self.values.ndim != 3
             or min(self.values.shape) < 2
-            or self.values.dtype.kind not in "iuf"
+            or self.values.dtype.kind not in "iufc"
             or not np.isfinite(self.values).all()
             or self.steps.shape != (3, 3)
             or self.origin.shape != (3,)
@@ -42,7 +42,7 @@ class Grid:
     def cell(self):
         return self.steps * (np.array(self.values.shape) - ~self.periodic)[:, None]
 
-    def window(self, start, stop):
+    def window(self, start, stop, *, kpoint=None):
         """Extract an open grid between inclusive sample indices, with matching atom images."""
         bounds = np.asarray([start, stop])
         if bounds.shape != (2, 3) or bounds.dtype.kind not in "iu":
@@ -51,7 +51,18 @@ class Grid:
         shape = np.array(self.values.shape)
         if np.any(hi <= lo) or np.any(~self.periodic & ((lo < 0) | (hi >= shape))):
             raise ValueError("Invalid window or extension beyond an open axis")
-        indices = [np.arange(a, b+1) % n for a, b, n in zip(lo, hi, shape)]
+        axes = [np.arange(a, b + 1) for a, b in zip(lo, hi)]
+        indices = [axis % n for axis, n in zip(axes, shape)]
+        values = self.values[np.ix_(*indices)]
+        if kpoint is not None:
+            k = self._kpoint(kpoint)
+            if k.any():
+                values = values.astype(complex, copy=False)
+                for i in np.flatnonzero(k):
+                    turns = (axes[i] // shape[i]) * k[i]
+                    dims = [1, 1, 1]
+                    dims[i] = -1
+                    values *= np.exp(2j * np.pi * turns).reshape(dims)
         origin = self.origin + lo @ self.steps
         atoms = None
         if self.atoms is not None:
@@ -69,35 +80,52 @@ class Grid:
             atoms.positions += np.asarray(offsets).reshape(-1, 3) @ self.cell
             atoms.set_cell(self.steps * (hi-lo)[:, None])
             atoms.pbc = False
-        return Grid(self.values[np.ix_(*indices)], self.steps.copy(), origin,
+        return Grid(values, self.steps.copy(), origin,
                     unit=self.unit, atoms=atoms)
 
-    def sample(self, points):
-        """Trilinear interpolation at Cartesian coordinates, NaN outside open axes."""
+    def _kpoint(self, kpoint):
+        k = np.asarray(kpoint)
+        if (
+            k.shape != (3,) or k.dtype.kind not in "iuf"
+            or not np.isfinite(k).all() or k[~self.periodic].any()
+        ):
+            raise ValueError("kpoint needs three finite components, zero along open axes")
+        return k.astype(float, copy=False)
+
+    def sample(self, points, *, kpoint=None):
+        """Trilinear samples in Å, NaN outside open axes.
+
+        For a full Bloch wave, kpoint is in fractional reciprocal coordinates.
+        Apply each corner's lattice phase before interpolating across a seam.
+        """
+        k = self._kpoint(kpoint) if kpoint is not None else None
+        bloch = k is not None and k.any()
         q = (np.asarray(points) - self.origin) @ np.linalg.inv(self.steps)
         size = np.array(self.values.shape)
         outside = ((q < -1e-8) | (q > size - 1 + 1e-8)) & ~self.periodic
-        q = np.where(self.periodic, q % size, q.clip(0, size - 1))
+        q = np.where(self.periodic, q if bloch else q % size, q.clip(0, size - 1))
         base = np.floor(q).astype(int)
         frac = q - base
-        result = np.zeros(q.shape[:-1])
+        result = np.zeros(q.shape[:-1], complex if bloch or np.iscomplexobj(self.values) else float)
         for corner in product(range(2), repeat=3):
-            index = np.moveaxis((base + corner) % size, -1, 0)
-            result += self.values[tuple(index)] * np.where(corner, frac, 1 - frac).prod(
-                -1
-            )
+            ijk = base + corner
+            value = self.values[tuple(np.moveaxis(ijk % size, -1, 0))]
+            if bloch:
+                value = value * np.exp(2j * np.pi * ((ijk // size) @ k))
+            result += value * np.where(corner, frac, 1 - frac).prod(-1)
         return np.where(outside.any(-1), np.nan, result)
 
-    def resample(self, shape):
+    def resample(self, shape, *, kpoint=None):
         """Preserve physical extent while changing sample counts."""
         shape = np.asarray(shape)
         if shape.shape != (3,) or shape.dtype.kind not in "iu" or min(shape) < 2:
             raise ValueError("Expected three integer dimensions >= 2")
         steps = self.cell / (shape - ~self.periodic)[:, None]
-        values = np.empty(shape)
+        bloch = kpoint is not None and self._kpoint(kpoint).any()
+        values = np.empty(shape, complex if bloch or np.iscomplexobj(self.values) else float)
+        yz = np.indices(shape[1:]).transpose(1, 2, 0)
         for i in range(shape[0]):
-            yz = np.indices(shape[1:]).transpose(1, 2, 0)
-            values[i] = self.sample(self.origin + i * steps[0] + yz @ steps[1:])
+            values[i] = self.sample(self.origin + i * steps[0] + yz @ steps[1:], kpoint=kpoint)
         return replace(self, values=values, steps=steps)
 
     def combine(self, other, factor=-1.0):
@@ -131,6 +159,8 @@ class Grid:
         size controls the number of samples per axis. dpi controls raster resolution
         at the figure's physical size and defaults to the Matplotlib setting.
         """
+        if np.iscomplexobj(self.values):
+            raise ValueError("A slice plot requires a real field")
         if dpi is not None:
             dpi = validate_dpi(dpi)
         from matplotlib.figure import Figure
@@ -179,6 +209,8 @@ class Grid:
         self, path, size=(800, 800), limit=None, opacity=0.25, view="top", *, dpi=DEFAULT_DPI
     ):
         """Export CPU ray casting to PNG, TIFF or PDF at a fixed pixel size."""
+        if np.iscomplexobj(self.values):
+            raise ValueError("Volume rendering requires a real field")
         path = validate_output(path)
         dpi = validate_dpi(dpi)
         if len(size) != 2 or any(

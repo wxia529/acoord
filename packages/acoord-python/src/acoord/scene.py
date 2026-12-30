@@ -13,6 +13,7 @@ from ase.neighborlist import neighbor_list
 from . import appearance, snapshot
 from . import bonds as bonding
 from ._periodic import cell_rank, fractional_coordinates
+from ._surfaces import Mesh, Surface, Surfaces
 from .camera import Camera
 from .grid import Grid
 from .presets import DEFAULT_PRESET, Material, get_preset, surface_rgb
@@ -28,7 +29,7 @@ class Scene:
     bonds: list[tuple[int, int, bool]]
     counts: tuple[int, int, int]
     palette: str
-    surfaces: list
+    surfaces: Surfaces | list
     site_ids: np.ndarray
     metadata: dict = field(default_factory=dict)
     view: appearance.View = field(default_factory=appearance.View)
@@ -36,7 +37,7 @@ class Scene:
     material: Material = field(default_factory=Material)
     spacefill_radii: np.ndarray | None = None
 
-    # None entries identify explicit RGB or per-vertex potential colours.
+    # Empty for unsigned meshes. None entries preserve explicit or mapped colors.
     surface_signs: list = field(default_factory=list)
 
     mesh_signs: list = field(default_factory=list)
@@ -54,6 +55,30 @@ class Scene:
     _bond_rules: dict = field(default_factory=dict)
     _manual_bonds: set = field(default_factory=set)
     _saved_fog: dict | None = None
+
+    _phase_default: bool = True
+
+    def __post_init__(self):
+        self.metadata = self.metadata.copy()
+        if "phase" in self.metadata:
+            self.metadata["phase"] = self.metadata["phase"].copy()
+        meshes = Surfaces(self.surfaces, self.metadata, self.surface_signs, self.mesh_signs)
+        object.__setattr__(self, "surfaces", meshes)
+        self.surface_signs, self.mesh_signs = meshes.automatic, meshes.signs
+
+    def __setattr__(self, name, value):
+        if name == "surfaces" and isinstance(self.__dict__.get(name), Surfaces):
+            if value is not self.surfaces:
+                self.surfaces[:] = value
+            return
+        object.__setattr__(self, name, value)
+
+    def __copy__(self):
+        return replace(self, rules=self.rules.copy())
+
+    def absolute_positions(self, points):
+        """Convert local scene coordinates to absolute Cartesian coordinates in Å."""
+        return np.asarray(points) + np.asarray(self.metadata.get("origin", (0, 0, 0)))
 
     @property
     def molecular(self):
@@ -75,6 +100,60 @@ class Scene:
         """Name of the active preset, or embedded for a legacy snapshot."""
         return self.appearance_doc["extends"] if self.appearance_doc else self.palette
 
+    @classmethod
+    def from_surface(
+        cls, vertices, faces, *, normals=None, colors, opacity=1.0, preset=DEFAULT_PRESET
+    ):
+        """Create a Cartesian scene in Å with no atoms, cell or implicit axes."""
+        theme = get_preset(preset)
+        scene = cls(
+            cell=np.zeros((3, 3)),
+            positions=np.empty((0, 3)),
+            symbols=[],
+            radii=np.empty(0),
+            colors=np.empty((0, 3)),
+            bonds=[],
+            counts=(0, 0, 0),
+            palette=theme.name,
+            surfaces=[],
+            site_ids=np.empty(0, dtype=int),
+            material=theme.material,
+            view=appearance.View(cell=False),
+            metadata={"molecular": True, "periodic": [False] * 3},
+        )
+        scene.add_surface(vertices, faces, normals=normals, colors=colors, opacity=opacity)
+        return scene
+
+    def add_segments(self, starts, ends, *, radius, colors) -> Surface | None:
+        """Add one batch of cylinders in local Å. Skip zero lengths, keeping row colors."""
+        from ._geometry import strokes
+
+        return strokes(self, starts, ends, radius, colors)
+
+    def add_vectors(self, origins, vectors, *, scale=1.0, colors, radius=0.04) -> Surface | None:
+        """Add arrows ending at origins + scale * vectors. Skip zero vectors."""
+        from ._geometry import strokes
+
+        if scale is None:
+            raise ValueError("Expected positive scale")
+        return strokes(self, origins, vectors, radius, colors, scale=scale)
+
+    def add_surface(
+        self, vertices, faces, *, normals=None, colors, opacity=None, space="scene"
+    ) -> Surface:
+        """Append triangles in local or absolute Å. Winding sets area-weighted normals."""
+        if space not in ("scene", "absolute"):
+            raise ValueError("Use space='scene' or space='absolute'")
+        if isinstance(opacity, (np.integer, np.floating)):
+            opacity = float(opacity)
+        mesh = Mesh.checked(
+            (vertices, normals, faces, colors), len(self.surfaces), external=True
+        )
+        if space == "absolute":
+            mesh = mesh.shifted(-self.absolute_positions((0.0, 0.0, 0.0)))
+        self.surfaces.append(replace(mesh, opacity=opacity))
+        return self.surfaces[-1]
+
     def with_preset(self, name):
         """Return an independent styled view sharing the original geometry."""
         return replace(self, rules=self.rules.copy()).configure(preset=name)
@@ -94,6 +173,7 @@ class Scene:
             if preset is not None or not isinstance(appearance, Style):
                 raise ValueError("Use a Style without preset")
             self.appearance_doc = appearance.document(frozen=True)
+            self._phase_default = appearance._uses_phase_default()
         if preset is None and self.appearance_doc and "cell" in settings:
             # An explicit view setting takes priority over the style default.
             from copy import deepcopy
@@ -103,17 +183,15 @@ class Scene:
         if preset is not None:
             theme = get_preset(preset)
             self.appearance_doc = None
+            self._phase_default = True
             self._saved_fog = None
             self.radii, self.colors = theme.elements(self.symbols)
             self.spacefill_radii = theme.spacefill(self.symbols)
             self.palette, self.material = theme.name, theme.material
-            if self.surface_signs:
-                self.surfaces = [
-                    (p, n, ids, surface_rgb(theme.name, label) if label else color)
-                    for (p, n, ids, color), label in zip(
-                        self.surfaces, self.surface_signs, strict=True
-                    )
-                ]
+            for surface in self.surfaces:
+                if surface._mesh.automatic:
+                    color = surface_rgb(theme.name, surface.sign)
+                    surface._mesh = replace(surface._mesh, data=(*surface[:3], color))
         if settings.keys() & view.PROJECTION_KEYS:
             self.camera = None
         if preset is not None or appearance is not None:
@@ -267,6 +345,11 @@ def load(
     channel=None,
     format=None,
     dataset=None,
+    phase=False,
+    phase_cmap=None,
+    imag=None,
+    imag_channel=None,
+    kpoint=None,
     potential=None,
     limit=None,
     sign=None,
@@ -285,9 +368,26 @@ def load(
     default to both signs and bohr units. bond_rules maps element pairs to
     Scene.bond_rule options before periodic completion, e.g.
     {("Cu", "O"): {"max_distance": 2.4}}. Snapshots already contain geometry.
+
+    phase=True contours |ψ| at iso in the original amplitude units and colors
+    it by arg(ψ). Supply a complex Grid, a real orbital, or two real fields
+    using imag=Grid/path or imag_channel=... in the same file. For a full
+    Bloch wave, kpoint gives fractional reciprocal coordinates for repeats.
+    phase_cmap receives angles in [-π, π) and returns one RGB row per vertex.
+    For ordinary contours, potential accepts a Grid or a file path.
     """
     grid_input = any(v is not None for v in (channel, format, dataset))
     surface_options = any(v is not None for v in (unit, sign, potential, limit, colors))
+    if type(phase) is not bool:
+        raise ValueError("phase must be a boolean")
+    if not phase and any(v is not None for v in (imag, imag_channel, kpoint)):
+        raise ValueError("imag, imag_channel and kpoint require phase=True")
+    if phase_cmap is not None and (not phase or not callable(phase_cmap)):
+        raise ValueError("phase_cmap requires phase=True and a callable")
+    if phase and iso is None:
+        raise ValueError("phase requires an iso amplitude")
+    if phase and surface_options:
+        raise ValueError("phase cannot be combined with unit, sign, potential, limit or colors")
     if isinstance(source, (str, Path)) and Path(source).suffix.lower() == ".json":
         if (
             grid_input
@@ -324,8 +424,7 @@ def load(
     if boundary not in ("complete", "closed", "cell"):
         raise ValueError("Unknown boundary")
     surfaces = []
-    surface_signs = []
-    mesh_signs = []
+    phase_metadata = {}
     origin = np.zeros(3)
     volume = (
         isinstance(source, Grid)
@@ -342,13 +441,11 @@ def load(
         if isinstance(source, Atoms):
             raise ValueError("Grid options require a scalar field or grid file")
         from .grid_io import channel as select
-        from .grid_io import read_grids
-        from .volume import contours
+        from .grid_io import load_field, read_grids
+        from .volume import contours, potential_colors
 
-        field = (
-            source
-            if isinstance(source, Grid)
-            else select(read_grids(source, format=format, dataset=dataset), channel)
+        field = load_field(
+            source, key=channel, format=format, dataset=dataset, imag=imag, imag_channel=imag_channel
         )
         if ((repeat > 1) & ~field.periodic).any():
             raise ValueError("Cannot repeat an open grid axis")
@@ -356,19 +453,43 @@ def load(
         atoms.set_cell(field.cell)
         atoms.pbc = field.periodic
         origin = field.origin
-        if iso is not None:
-            mapping = select(read_grids(potential)) if potential else None
+        if phase:
+            from .phase import phase_surfaces
+
+            k = field._kpoint((0, 0, 0) if kpoint is None else kpoint)
+            surfaces.extend(phase_surfaces(field, iso, repeat, k, phase_cmap))
+            unit = field.unit
+            phase_metadata = {
+                "phase": {"palette": "E3", "kpoint": k.tolist()},
+                "iso": np.asarray(iso).tolist(),
+                "unit": unit,
+            }
+        elif iso is not None:
+            mapping = potential
+            if potential is not None and not isinstance(potential, Grid):
+                mapping = select(read_grids(potential))
+            if mapping is not None and limit is None:
+                limit = np.max(np.abs(mapping.values))
             for level in np.atleast_1d(iso):
                 meshes = contours(field, level, unit, mapping, limit, sign, colors, signed=True)
+                templates = []
+                for label, (p, n, ids, color) in meshes:
+                    automatic = mapping is None and label not in (colors or {})
+                    if automatic:
+                        color = surface_rgb(theme.name, label)
+                    mesh = Mesh.checked((p, n, ids, color), len(surfaces) + len(templates))
+                    templates.append(
+                        replace(mesh, sign=label, automatic=automatic, iso=float(level))
+                    )
                 for image in product(*(range(n) for n in repeat)):
                     shift = image @ field.cell - field.origin
-                    for label, (p, n, ids, color) in meshes:
-                        automatic = mapping is None and label not in (colors or {})
-                        mesh_signs.append(label)
-                        surface_signs.append(label if automatic else None)
-                        if automatic:
-                            color = surface_rgb(theme.name, label)
-                        surfaces.append((p + shift, n, ids, color))
+                    for template in templates:
+                        mesh = template.shifted(shift)
+                        if mapping is not None and any(image):
+                            rgb = potential_colors(mapping, mesh[0] + origin, limit)
+                            rgb.flags.writeable = False
+                            mesh = replace(mesh, data=(*mesh[:3], rgb))
+                        surfaces.append(replace(mesh, image=image))
         if not len(atoms):
             if overrides:
                 raise ValueError("Bond rules require a structure with atoms")
@@ -386,9 +507,9 @@ def load(
                 surfaces,
                 np.empty(0, dtype=int),
                 material=theme.material,
-                metadata={"periodic": field.periodic.tolist(), "origin": origin.tolist()},
-                surface_signs=surface_signs,
-                mesh_signs=mesh_signs,
+                metadata={
+                    "periodic": field.periodic.tolist(), "origin": origin.tolist(), **phase_metadata
+                },
             )
     else:
         atoms = source.copy() if isinstance(source, Atoms) else read(source)
@@ -500,8 +621,6 @@ def load(
         view=appearance.View(cell=not molecular),
         material=theme.material,
         spacefill_radii=theme.spacefill(names),
-        surface_signs=surface_signs,
-        mesh_signs=mesh_signs,
         metadata={
             "boundary": boundary,
             "iso": None if iso is None else np.asarray(iso).tolist(),
@@ -511,5 +630,6 @@ def load(
             "molecular": molecular,
             "id_key": id_key,
             "wrap": wrap,
+            **phase_metadata,
         },
     )

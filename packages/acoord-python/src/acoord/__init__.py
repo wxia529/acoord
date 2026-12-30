@@ -1,8 +1,10 @@
 from ._export import save_image
+from ._surfaces import Surface
 from .annotations import angle, annotate, dihedral, distance
 from .camera import Camera, FrameInfo, ProjectedAtom, RenderResult
 from .grid import Grid
 from .grid_io import read_grids, write_grid
+from .phase import phase_colors
 from .presets import list_presets
 from .renderer import render, render_layers
 from .scene import Scene, load
@@ -19,6 +21,7 @@ __all__ = [
     "RenderResult",
     "Scene",
     "Style",
+    "Surface",
     "angle",
     "annotate",
     "dihedral",
@@ -28,6 +31,7 @@ __all__ = [
     "list_presets",
     "load",
     "load_figure",
+    "phase_colors",
     "read_grids",
     "render",
     "render_frames",

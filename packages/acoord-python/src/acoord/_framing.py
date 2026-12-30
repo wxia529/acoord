@@ -107,6 +107,7 @@ def cell_pass(
     if config:
         alpha = config["hidden_alpha"]
     layer = ctx.framebuffer([ctx.texture(target.size, 4)], ctx.depth_texture(target.size))
+    layer.viewport = target.viewport
     layer.use()
     layer.clear(0, 0, 0, 0)
     ctx.enable_only(gl.DEPTH_TEST)
@@ -296,12 +297,18 @@ def _translation(delta, mask, anchor, pan):
     limit = round(36 * unit)
     mx = max(0, min(limit, w - box[2] - margin)) if pan and box else 0
     my = max(0, min(limit, box[1] - margin)) if pan and box else 0
+    return _search(delta, mask, anchor, mx, my)
+
+
+def _search(delta, mask, anchor, mx, my):
     x, y = anchor
     rows, cols = mask.shape
     area = delta.crop((x - mx, y, x + cols, y + rows + my))
     ink = np.asarray(area) > 0 if area.mode == "L" else np.any(np.asarray(area), axis=2)
     if not (ink[:rows, mx:] & mask).any():
         return 0, 0
+    if not (mx or my):
+        return None
     # Only valid shifts are sampled, so the cyclic part cannot affect a result.
     spectrum = np.fft.rfft2(ink) * np.fft.rfft2(mask, s=ink.shape, axes=(0, 1)).conj()
     overlap = np.fft.irfft2(spectrum, s=ink.shape, axes=(0, 1))
@@ -338,7 +345,7 @@ def axis_icon(rotated_cell, size, config=None, labels="abc"):
 
 
 def fixed_axes(
-    draw, rotated_cell, size, clear, auto_fit, config=None, *, labels="abc", placement=False
+    draw, rotated_cell, size, clear, auto_fit, config=None, *, labels="abc", placement=False, probe=None
 ):
     """Keep C1 at a fixed output size across rotations and camera retries."""
     icon, anchor, gap = axis_icon(rotated_cell, size, config, labels)
@@ -359,15 +366,38 @@ def fixed_axes(
         sums = np.pad(rows, ((gap + 1, gap), (0, 0))).cumsum(axis=0, dtype=np.int32)
         mask = np.swapaxes(sums[2 * gap + 1 :] != sums[: -2 * gap - 1], axis, 0)
     transparent = len(clear) == 4
-    background = Image.new("RGBA" if transparent else "RGB", size, clear)
+    x, y = anchor[0] - gap, anchor[1] - gap
+    rows, cols = mask.shape
+    rect = (x, y, x + cols, y + rows)
+    w, h = size
+    inside = x >= 0 and y >= 0 and x + cols <= w and y + rows <= h
+    # Moving right/up only brings pixels from further left/below into the mask.
+    # Keep three extra output pixels for Lanczos support at the two inner edges.
+    corner = min(w, x + cols + 3), min(h, h - y + 3)
+    limit = round(36 * (min(size) / 724))
+
+    def difference(im):
+        if transparent:
+            return im.getchannel("A")
+        return ImageChops.difference(im, Image.new(im.mode, im.size, clear))
+
     dx = dy = 0
     for fit in range(90, 49, -2):
+        # The first frame usually fits. Always keep the final fallback frame.
+        # Ignore opposite-edge margins in the probe: only reject if even the
+        # largest possible pan fails. Visibility need not be monotone in fit.
+        if probe is not None and 50 < fit < 90 and corner != size:
+            local = difference(probe(fit, corner))
+            if _search(local, mask, (x, y - h + corner[1]), limit, limit) is None:
+                continue
         image = draw(fit)
-        delta = image.getchannel("A") if transparent else ImageChops.difference(image, background)
-        shift = _translation(delta, mask, (anchor[0] - gap, anchor[1] - gap), auto_fit)
+        if inside and _search(difference(image.crop(rect)), mask, (0, 0), 0, 0) is not None:
+            break
+        shift = _translation(difference(image), mask, (x, y), True)
         if shift is not None:
             dx, dy = shift
             if dx or dy:
+                background = Image.new(image.mode, size, clear)
                 background.paste(image, (dx, -dy))
                 image = background
             break
@@ -451,11 +481,14 @@ def bounds(scene, pos, radii, visible, sticks, box, center, rot, view, frustum=N
         if frustum is not None:
             frustum.include(box)
     for vertices, *_ in scene.surfaces:
-        xy = (vertices - center) @ rot
-        if frustum is not None:
-            frustum.include(xy)
-        lo = np.minimum(lo, xy.min(axis=0, initial=np.inf))
-        hi = np.maximum(hi, xy.max(axis=0, initial=-np.inf))
+        # Limit temporary camera-space arrays for large meshes.
+        for start in range(0, len(vertices), 32768):
+            xy = (vertices[start:start + 32768] - center) @ rot
+            if frustum is not None:
+                frustum.include(xy)
+            # Reduce strided columns directly instead of many short XYZ rows.
+            lo = np.minimum(lo, [axis.min() for axis in xy.T])
+            hi = np.maximum(hi, [axis.max() for axis in xy.T])
     if not np.isfinite([lo, hi]).all():
         raise ValueError("Nothing visible")
     return lo, hi

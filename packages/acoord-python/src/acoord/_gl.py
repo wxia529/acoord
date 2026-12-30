@@ -273,6 +273,48 @@ def _pick_atoms(ctx, camera, groups, visible, layers, *, atom_id_map, depth_map)
     return ids, depths
 
 
+def _surface_draw(ctx, program, mesh, center, rot, stream):
+    """Keep a single VBO for peeling, or stream local triangles on single-pass draws."""
+    p, n, idx, color = mesh
+    colors = np.broadcast_to(color, p.shape)
+    block = 32768
+    chunks = []
+    if stream and len(p) > block:
+        for i in range(0, len(idx), block):
+            faces = idx[i:i + block]
+            first, stop = int(faces.min()), int(faces.max()) + 1
+            if stop - first > 2 * block:
+                chunks.clear()
+                break
+            chunks.append((first, stop, faces))
+    capacity = max((stop - first for first, stop, _ in chunks), default=len(p))
+    data = np.empty((capacity if chunks else min(capacity, block), 9), dtype="f")
+    vertices = ctx.buffer(reserve=capacity * data.strides[0], dynamic=bool(chunks))
+    indices = ctx.buffer(reserve=block * 3 * idx.itemsize, dynamic=True) if chunks else ctx.buffer(idx)
+    vao = ctx.vertex_array(program, [(vertices, "3f 3f 3f", "p", "n", "rgb")], indices)
+
+    def upload(first, stop, offset=0):
+        part = slice(first, stop)
+        chunk = data[: stop - first]
+        chunk[:, :3] = (p[part] - center) @ rot
+        chunk[:, 3:6] = n[part] @ rot
+        chunk[:, 6:] = colors[part]
+        vertices.write(chunk, offset=offset)
+
+    if not chunks:
+        for i in range(0, len(p), block):
+            upload(i, min(i + block, len(p)), i * data.strides[0])
+        return vao.render
+
+    def draw():
+        for first, stop, faces in chunks:
+            upload(first, stop)
+            indices.write(faces - first)
+            vao.render(vertices=faces.size)
+
+    return draw
+
+
 def _overlay(
     ctx,
     target,
@@ -293,9 +335,14 @@ def _overlay(
     if layers is None:
         values = preset_values("acoord" if scene.preset == "acoord" and not legacy else "vesta")
         layers = surface_layers(scene, values, opacity, False)
+    layers = list(layers)
+    nearest = (
+        mode == "back" and capture is None and shader is None
+        and all(params["opacity"] == 1 for _, params in layers)
+    )
     meshes = []
     programs = {}
-    for (p, n, idx, color), params in layers:
+    for mesh, params in layers:
         mat = params["material"]
         fragment = shader or (GLASS_SHADE if mat["model"] == "glass" else SHADE)
         if fragment not in programs:
@@ -307,13 +354,8 @@ def _overlay(
         if blend["model"] == "exponential":
             alpha = 1 - (1 - alpha) ** blend[mode]
         program["peel"].value = mode == "back"
-        data = np.column_stack(
-            ((p - center) @ rot, n @ rot, np.broadcast_to(color, p.shape))
-        ).astype("f")
-        vao = ctx.vertex_array(
-            program, [(ctx.buffer(data), "3f 3f 3f", "p", "n", "rgb")], ctx.buffer(idx)
-        )
-        meshes.append((vao, program, alpha, mat))
+        draw = _surface_draw(ctx, program, mesh, center, rot, nearest)
+        meshes.append((draw, program, alpha, mat))
     if not meshes:
         return
     quad = ctx.vertex_array(_program(ctx, QUAD, BLEND), [])
@@ -321,10 +363,11 @@ def _overlay(
     # Preserve opaque depth for the E4 cell pass when peeling from the back.
     opaque = target.depth_attachment
     opaque.compare_func = ""
-    depths = [
-        ctx.depth_texture(target.size) if mode == "back" else opaque,
-        ctx.depth_texture(target.size),
-    ]
+    # Opaque meshes only need the nearest fragment. Retain back-mode shading
+    # and its original opaque depth test without writing to the cell depth.
+    depths = [ctx.depth_texture(target.size) if mode == "back" else opaque]
+    if not nearest:
+        depths.append(ctx.depth_texture(target.size))
     for d in depths:
         d.compare_func = ""
     buffers = [ctx.framebuffer([layer], d) for d in depths]
@@ -336,7 +379,12 @@ def _overlay(
     query = ctx.extra["query"]
     i = 0
     while True:
-        if mode == "back":
+        if nearest:
+            buffers[0].use()
+            buffers[0].clear()
+            opaque.use(0)
+            ctx.depth_func = "<"
+        elif mode == "back":
             buffers[1 - i % 2].use()
             buffers[1 - i % 2].clear(depth=0)
             (opaque if i == 0 else depths[i % 2]).use(0)
@@ -348,13 +396,13 @@ def _overlay(
             ctx.depth_func = "<"
         ctx.enable_only(gl.DEPTH_TEST)
         with query:
-            for vao, program, alpha, mat in meshes:
+            for draw, program, alpha, mat in meshes:
                 program["alpha"].value = alpha
                 for key, value in mat.items():
                     uniform = "iso_" + key
                     if uniform in program:
                         program[uniform].value = value
-                vao.render()
+                draw()
         if not query.samples:
             break
         if capture is not None:
@@ -363,7 +411,7 @@ def _overlay(
         ctx.enable_only(gl.BLEND)
         layer.use(0)
         quad.render(vertices=3)
-        if mode != "back":
+        if nearest or mode != "back":
             break
         i += 1
 
@@ -407,7 +455,7 @@ def _paint(
     # Scale by the longest lattice vector so rotation leaves lighting stable.
     span = (
         max(float(np.linalg.norm(np.ptp(scene.positions, axis=0))), 2 * max(radii))
-        if scene.molecular
+        if scene.molecular and len(radii)
         else max(np.linalg.norm(scene.cell, axis=1).max(), 1e-6)
     )
     program["curvature"].value = mat.curvature / span

@@ -1,4 +1,4 @@
-# ACoord 0.3.1
+# ACoord 0.4.0
 
 用 Python 或命令行把分子、晶体、轨迹与三维格点数据绘制成图。可直接传入 ASE Atoms，也可以读取结构文件。
 
@@ -51,7 +51,7 @@ python -m acoord CONTCAR --boundary complete --size 1200 1200 --ss 2 -o structur
 | 取景与图片导出 | [透视相机、坐标轴、TIFF、PDF、DPI](https://wxia529.github.io/acoord/python/camera.html) |
 | 测量、标注与组图 | [测量跨胞距离、等比例比较](https://wxia529.github.io/acoord/python/figures.html) |
 | 轨迹与动画 | [处理跨胞运动、导出 GIF 或 MP4](https://wxia529.github.io/acoord/python/trajectory.html) |
-| 等值面、切片与格点运算 | [读取通道、计算差分、导出平面平均](https://wxia529.github.io/acoord/python/fields.html) |
+| 等值面、波函数相位与切片 | [相位着色、读取通道、计算差分、导出平面平均](https://wxia529.github.io/acoord/python/fields.html) |
 | 像素坐标、拾取与合成 | [相机重放、元数据、遮挡判断](https://wxia529.github.io/acoord/python/pixels.html) |
 
 ## 切换显示方案
@@ -65,9 +65,32 @@ render(scene, "jmol.png", preset="jmol")
 render(scene, "vesta.png", preset="vesta", style="spacefill")
 ```
 
+## 波函数相位
+
+安装 `python -m pip install "acoord[iso]==0.4.0"`。实部和虚部使用相同网格时，可直接绘制振幅等值面。
+
+```bash
+python -m acoord real.cube --phase --imag imag.cube --iso 0.02 -o phase.png
+```
+
+Python 中可直接使用 `render(Grid(psi, steps, origin), "phase.png", phase=True, iso=0.02)`，其中 `psi` 为三维复数数组。阈值按原始振幅指定。颜色使用 E3 循环色标，默认不透明度为 75%，可用 `--opacity` 或 `opacity=` 覆盖。
+
+可用 `phase_cmap=fn` 自定义相位颜色，函数接收一维弧度数组，返回 N×3 RGB。已有曲面可直接换色，无需重新提取网格。
+
+```python
+from acoord import load, render
+
+scene = load(grid, phase=True, iso=0.02)
+surface = scene.surfaces[0]
+surface.set_colors((0.25, 0.6, 0.9))
+render(scene, "blue.png")
+```
+
+`surface.sample(other_grid)` 在每个顶点的绝对位置采样。已有三角网格可用 `scene.add_surface(vertices, faces, colors=rgb)` 加入场景。
+
 ## 复现仓库中的示例
 
-ACoord 0.3.1 默认开启与 Gallery 一致的深度雾化。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
+ACoord 0.4.0 默认开启与 Gallery 一致的深度雾化。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
 
 ```bash
 python -m pip install "./packages/acoord-python[iso,grids]"

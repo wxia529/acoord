@@ -131,7 +131,7 @@ class FrameImages(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             frames = [atom(i / 100 + 1) for i in range(16)]
-            options = {**self.opts, "ss": 2, "transparent": True}
+            options = {**self.opts, "transparent": True}
             self.assertEqual(
                 render_frames(frames, path, start=0, stop=15, step=5, **options), 3
             )

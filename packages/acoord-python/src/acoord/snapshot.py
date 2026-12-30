@@ -2,13 +2,14 @@
 
 import json
 from base64 import b64decode, b64encode
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
 from PIL import ImageColor
 
 from ._periodic import cell_rank
+from ._surfaces import Mesh
 from .appearance import View, source_id_array
 from .bonds import normalize_rules
 from .camera import Camera, FrameInfo
@@ -23,7 +24,8 @@ def save(scene, path):
     if path.suffix.lower() != ".json":
         raise ValueError("Choose a .json scene file")
     meshes = []
-    for points, normals, faces, color in scene.surfaces:
+    for surface in scene.surfaces:
+        points, normals, faces, color = surface
 
         def pack(data, dtype):
             return b64encode(np.asarray(data, dtype).tobytes()).decode("ascii")
@@ -36,6 +38,13 @@ def save(scene, path):
                 "color": np.asarray(color).tolist(),
             }
         )
+        for key in ("iso","image","opacity"):
+            value = getattr(surface,key)
+            if value is not None:
+                meshes[-1][key] = value
+        if surface._mesh.phase:
+            meshes[-1]["phase"] = True
+            meshes[-1]["palette"] = surface._mesh.palette
     doc = {
         "format": FORMAT,
         "preset": scene.palette,
@@ -70,6 +79,7 @@ def save(scene, path):
         doc["image_offsets"] = scene.images.tolist()
     if scene.appearance_doc is not None:
         doc["appearance"] = scene.appearance_doc
+        doc["phase_default"] = scene._phase_default
     else:
         doc["fog"] = scene._saved_fog or (
             preset_values("acoord")["fog"] if scene.preset == "acoord"
@@ -125,7 +135,7 @@ def restore(path):
         if (
             (not n and not doc["surfaces"])
             or (not rank and (not molecular or doc["view"]["cell"]))
-            or (rank != 3 and doc["surfaces"])
+            or (not rank and cell.any())
             or ids.shape != (n,)
             or (n and ids.dtype.kind not in "iu")
             or not (0 <= counts[0] <= counts[1] <= counts[2] == n)
@@ -146,6 +156,33 @@ def restore(path):
         manual = doc.get("manual_bonds", [])
         if not isinstance(manual, list) or any(not valid_pair(i, j) for i, j in manual):
             raise ValueError("Invalid manual bond")
+        meshes = doc["surfaces"]
+        for key in ("surface_signs", "mesh_signs"):
+            signs = doc.get(key, [None] * len(meshes))
+            if (not isinstance(signs, list) or len(signs) != len(meshes)
+                    or any(sign not in (None, "positive", "negative") for sign in signs)):
+                raise ValueError(f"Invalid {key}")
+        automatic = doc.get("surface_signs", [None] * len(meshes))
+        signs = doc.get("mesh_signs", automatic)
+        legacy_phase = bool(metadata.get("phase")) and not any("phase" in m for m in meshes)
+        surfaces = []
+        for i, mesh in enumerate(meshes):
+            def unpack(key, dtype, mesh=mesh, index=i):
+                try:
+                    return np.frombuffer(b64decode(mesh[key], validate=True), dtype=dtype).reshape(-1, 3)
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise ValueError(f"Surface {index}: invalid {key}") from exc
+
+            data = (unpack("points", "<f8"), unpack("normals", "<f8"),
+                    unpack("faces", "<i4"), mesh.get("color"))
+            phase = mesh.get("phase", legacy_phase)
+            if type(phase) is not bool or (automatic[i] and automatic[i] != signs[i]):
+                raise ValueError(f"Surface {i}: invalid phase or sign")
+            surfaces.append(replace(
+                Mesh.checked(data, i), sign=signs[i], automatic=bool(automatic[i]),
+                iso=mesh.get("iso"), image=tuple(mesh["image"]) if "image" in mesh else None,
+                opacity=mesh.get("opacity"), phase=phase, palette=mesh.get("palette", "E3" if legacy_phase else None),
+            ))
         scene = Scene(
             cell,
             array("positions", (n, 3)),
@@ -155,7 +192,7 @@ def restore(path):
             [tuple(bond) for bond in doc["bonds"]],
             counts,
             doc.get("preset", "embedded"),
-            [],
+            surfaces,
             ids.astype(np.int64),
             metadata=doc["metadata"],
             view=View(**doc["view"]),
@@ -187,44 +224,11 @@ def restore(path):
                 raise ValueError("Invalid spacefill radii")
         for r in doc["rules"]:
             scene.style(**r)
-        for mesh in doc["surfaces"]:
-
-            def unpack(key, dtype, mesh=mesh):
-                return np.frombuffer(b64decode(mesh[key], validate=True), dtype=dtype).reshape(
-                    -1, 3
-                )
-
-            p = unpack("points", "<f8")
-            normals = unpack("normals", "<f8")
-            faces = unpack("faces", "<i4")
-            if (
-                normals.shape != p.shape
-                or faces.min() < 0
-                or faces.max() >= len(p)
-                or np.shape(mesh["color"]) not in ((3,), p.shape)
-            ):
-                raise ValueError("Invalid mesh")
-            scene.surfaces.append((p, normals, faces, tuple(mesh["color"])))
-        if "surface_signs" in doc:
-            signs = doc["surface_signs"]
-            if (
-                not isinstance(signs, list)
-                or len(signs) != len(scene.surfaces)
-                or any(s not in (None, "positive", "negative") for s in signs)
-            ):
-                raise ValueError("Invalid surface signs")
-            scene.surface_signs = signs
-        if "mesh_signs" in doc:
-            signs = doc["mesh_signs"]
-            if (
-                not isinstance(signs, list)
-                or len(signs) != len(scene.surfaces)
-                or any(s not in ("positive", "negative") for s in signs)
-            ):
-                raise ValueError("Invalid mesh signs")
-            scene.mesh_signs = signs
         if "appearance" in doc:
             scene.configure(appearance=Style.from_dict(doc["appearance"]))
+            scene._phase_default = doc.get("phase_default", False)
+            if type(scene._phase_default) is not bool:
+                raise ValueError("Invalid phase_default")
         elif "fog" in doc:
             scene._saved_fog = Style(fog=doc["fog"]).resolve()["fog"]
         else:

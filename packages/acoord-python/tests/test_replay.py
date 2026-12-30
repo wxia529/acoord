@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import moderngl as gl
 import numpy as np
 from ase import Atoms
 from ase.build import molecule
@@ -153,13 +154,42 @@ class SceneFiles(unittest.TestCase):
     def test_shifted_camera_and_axes_override(self):
         scene = load(molecule("H2O"))
         camera = replace(Camera.fit([scene], size=(240, 200), axes=True), offset=(6, -3))
-        original = render(
-            scene, camera=camera, axes=False, ss=2, background="navy", save_scene=self.path
+        # Compare the translation to the RGB readback of each draw. Independent
+        # GL contexts can disagree on a few shaded edge samples on macOS.
+        read = gl.Framebuffer.read
+
+        def check_frame(source, **options):
+            frames = []
+
+            def capture(target, *args, **kwargs):
+                raw = read(target, *args, **kwargs)
+                if target.size == camera.size and kwargs.get("components") == 3:
+                    frames.append(np.frombuffer(raw, np.uint8).reshape(200, 240, 3)[::-1])
+                return raw
+
+            with patch.object(gl.Framebuffer, "read", capture):
+                result = render(source, return_result=True, **options)
+            self.assertEqual(result.camera, replace(camera, axes=False))
+            self.assertEqual(len(frames), 1)
+            expected = np.full_like(frames[0], (0, 0, 128))
+            expected[:-3, 6:] = frames[0][3:, :-6]
+            np.testing.assert_array_equal(result.image, expected)
+            self.assertTrue(np.any(expected[100, 126] != (0, 0, 128)))
+            return result
+
+        original = check_frame(
+            scene, camera=camera, axes=False, ss=1, background="navy", save_scene=self.path
         )
-        replay = render(self.path, return_result=True)
-        self.assertEqual(replay.camera, replace(camera, axes=False))
-        self.assertEqual(replay.image.getpixel((0, 0)), (0, 0, 128))
-        assert_same_render(replay.image, original)
+        saved = load(self.path)
+        self.assertIs(saved.view.axes, False)
+        self.assertEqual(saved.view.ss, 1)
+        self.assertEqual(saved.background, "#000080")
+        replay = check_frame(self.path)
+        np.testing.assert_array_equal(replay.centers, original.centers)
+        np.testing.assert_array_equal(replay.radii_px, original.radii_px)
+        # Also check the actual atom colors, away from silhouette transitions.
+        x, y = np.floor(original.centers).astype(int).T
+        assert_same_render(np.asarray(replay.image)[y, x], np.asarray(original.image)[y, x])
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_cli_scene_replays_external_camera_with_offset_and_axes(self):

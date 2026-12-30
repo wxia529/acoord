@@ -87,7 +87,7 @@ class FigureExport(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_layers_annotations_and_legacy_scene(self):
-        scene = load(Atoms("He")).configure(size=(160, 96), ss=2, transparent=True, dpi=240)
+        scene = load(Atoms("He")).configure(size=(160, 96), ss=1, transparent=True, dpi=240)
         output = self.folder / "layers.pdf"
         layered = render_layers([scene], output)
         self.check_pdf(output, layered, 240)

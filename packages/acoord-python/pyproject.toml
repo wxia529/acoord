@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "acoord"
-version = "0.3.1"
+version = "0.4.0"
 license = {file = "LICENSE"}
 description = "Orthographic and perspective rendering of crystals, molecules and volumetric data with ModernGL"
 readme = "README.md"

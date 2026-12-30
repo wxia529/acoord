@@ -124,6 +124,7 @@ class Directions(unittest.TestCase):
             "up": (0, 0, 1),
             "rotate": (5, 10, 15),
             "size": (160, 128),
+            "axes": False,
             "ss": 1,
         }
         expected = Camera.fit(frames, **opts)
@@ -140,13 +141,20 @@ class Directions(unittest.TestCase):
     @unittest.skipUnless(os.getenv("ACOORD_RENDER_TESTS") == "1", "requires OpenGL")
     def test_miller_png_and_custom_bond_frames(self):
         atoms = Atoms("He2", positions=[[1, 1, 1], [2, 2, 2]], cell=CELL, pbc=True)
-        opts = {"normal": (1, 2, 3), "up": (0, 0, 1), "transparent": True, "size": (192, 160)}
+        opts = {
+            "normal": (1, 2, 3),
+            "up": (0, 0, 1),
+            "transparent": True,
+            "size": (192, 160),
+            "axes": False,
+            "ss": 1,
+        }
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             source, png = folder / "tilted.extxyz", folder / "cli.png"
             write(source, atoms)
             args = ["--normal", "1", "2", "3", "--up", "0", "0", "1", "--transparent"]
-            run_cli(source, "-o", png, *args, "--size", 192, 160)
+            run_cli(source, "-o", png, *args, "--size", 192, 160, "--ss", 1, "--no-axes")
             with Image.open(png) as im:
                 self.assertEqual(im.mode, "RGBA")
                 assert_same_render(im, render(atoms, **opts))
@@ -154,6 +162,6 @@ class Directions(unittest.TestCase):
             render_frames([atoms], folder, bond_rules=rules, **opts)
             scene = load(atoms, bond_rules=rules)
             self.assertEqual(len(scene.bonds), 1)
-            expected = render(scene, camera=Camera.fit([scene], **opts), transparent=True)
+            expected = render(scene, camera=Camera.fit([scene], **opts), transparent=True, ss=1)
             with Image.open(folder / "frame_0000.png") as im:
                 assert_same_render(im, expected)
