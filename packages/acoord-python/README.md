@@ -1,4 +1,4 @@
-# ACoord 0.3.1
+# ACoord 0.4.0
 
 用 Python 或命令行把分子、晶体、轨迹与三维格点数据绘制成图。可直接传入 ASE Atoms，也可以读取结构文件。
 
@@ -67,7 +67,7 @@ render(scene, "vesta.png", preset="vesta", style="spacefill")
 
 ## 波函数相位
 
-在包含此功能的源码目录安装 `python -m pip install ".[iso]"`。实部和虚部使用相同网格时，可直接绘制振幅等值面。
+安装 `python -m pip install "acoord[iso]==0.4.0"`。实部和虚部使用相同网格时，可直接绘制振幅等值面。
 
 ```bash
 python -m acoord real.cube --phase --imag imag.cube --iso 0.02 -o phase.png
@@ -90,7 +90,7 @@ render(scene, "blue.png")
 
 ## 复现仓库中的示例
 
-ACoord 0.3.1 默认开启与 Gallery 一致的深度雾化。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
+ACoord 0.4.0 默认开启与 Gallery 一致的深度雾化。要匹配预览图，在包含这些示例的仓库根目录运行以下命令。
 
 ```bash
 python -m pip install "./packages/acoord-python[iso,grids]"

@@ -7,7 +7,7 @@ Render a structure from a file or an ASE object. For a figure you can reproduce 
 Use a Python 3.10+ virtual environment. The published package supports the silicon example.
 
 ```sh
-python -m pip install acoord==0.3.1
+python -m pip install acoord==0.4.0
 python -m acoord doctor
 ```
 
@@ -43,7 +43,7 @@ The detailed Python guides are in Chinese. The [Gallery](/gallery/) has seven ru
 
 ## Reproduce the Gallery
 
-The [Gallery setup](/gallery/) installs the package from the same checkout as the examples. ACoord 0.3.1 enables depth fog in the default preset. To keep every atom clear, use `render(scene, "clear.png", appearance=Style(fog="none"))` after importing `Style` and `render` from `acoord`.
+The [Gallery setup](/gallery/) installs the package from the same checkout as the examples. ACoord 0.4.0 enables depth fog in the default preset. To keep every atom clear, use `render(scene, "clear.png", appearance=Style(fog="none"))` after importing `Style` and `render` from `acoord`.
 
 ## Troubleshooting
 
